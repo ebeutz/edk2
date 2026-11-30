@@ -10,7 +10,13 @@ SPDX-License-Identifier: BSD-2-Clause-Patent
 
 #include <Protocol/UfsHostController.h>
 
-#define EDKII_UFS_HC_PLATFORM_PROTOCOL_VERSION  3
+//
+// Version 4 appends Quirks, MaxDataLenPerPrd and PrdtEntrySize to the
+// protocol structure and adds the EdkiiUfsHcPreTransfer callback phase.
+// A version 4 instance whose new fields are all zero behaves exactly like a
+// version 3 instance.
+//
+#define EDKII_UFS_HC_PLATFORM_PROTOCOL_VERSION  4
 
 extern EFI_GUID  gEdkiiUfsHcPlatformProtocolGuid;
 
@@ -79,8 +85,64 @@ typedef enum {
   EdkiiUfsHcPreHce,
   EdkiiUfsHcPostHce,
   EdkiiUfsHcPreLinkStartup,
-  EdkiiUfsHcPostLinkStartup
+  EdkiiUfsHcPostLinkStartup,
+  ///
+  /// Version 4: invoked right before a UTP Transfer Request is started by
+  /// ringing its UTRLDBR doorbell bit. CallbackData is
+  /// EDKII_UFS_HC_TRANSFER_INFO. Only invoked if the platform sets
+  /// EDKII_UFS_HC_QUIRK_PRE_TRANSFER_CALLBACK in Quirks.
+  ///
+  EdkiiUfsHcPreTransfer
 } EDKII_UFS_HC_PLATFORM_CALLBACK_PHASE;
+
+///
+/// Version 4 quirk/opt-in flags (EDKII_UFS_HC_PLATFORM_PROTOCOL.Quirks).
+///
+/// The UTRD Response UPIU Length/Offset and PRDT Offset fields are in bytes
+/// instead of dwords, and the PRDT Length field is in bytes (number of
+/// entries times PrdtEntrySize) instead of entries. Linux:
+/// UFSHCD_QUIRK_PRDT_BYTE_GRAN (Samsung Exynos, e.g. Google gs101).
+///
+#define EDKII_UFS_HC_QUIRK_PRDT_BYTE_GRANULARITY  BIT0
+///
+/// UTRLCLR/UTMRLCLR clear a slot when a '1' is written to its bit (the UFSHCI
+/// specification uses '0'). Linux: UFSHCI_QUIRK_BROKEN_REQ_LIST_CLR.
+///
+#define EDKII_UFS_HC_QUIRK_INVERTED_LIST_CLEAR  BIT1
+///
+/// The controller may report OCS "Fatal Error" for a SCSI command although
+/// the device returned a Response UPIU carrying a non-zero Response or
+/// Status; treat the OCS as success in that case so that the SCSI status and
+/// sense data are returned. Linux: UFSHCD_QUIRK_BROKEN_OCS_FATAL_ERROR.
+///
+#define EDKII_UFS_HC_QUIRK_OCS_FATAL_WITH_RESPONSE  BIT2
+///
+/// Invoke Callback() with EdkiiUfsHcPreTransfer before every transfer.
+///
+#define EDKII_UFS_HC_QUIRK_PRE_TRANSFER_CALLBACK  BIT3
+
+///
+/// Callback data for EdkiiUfsHcPreTransfer.
+///
+typedef struct {
+  ///
+  /// Transfer Request List slot that is about to be started.
+  ///
+  UINT8    Slot;
+  ///
+  /// UPIU transaction code of the request (0x00 NOP OUT, 0x01 COMMAND,
+  /// 0x16 QUERY REQUEST), taken from the first byte of the command descriptor.
+  ///
+  UINT8    TransactionType;
+  ///
+  /// Host address of the UTP Transfer Request Descriptor (UTP_TRD).
+  ///
+  VOID     *Trd;
+  ///
+  /// Host address of the UTP Command Descriptor.
+  ///
+  VOID     *CmdDescHost;
+} EDKII_UFS_HC_TRANSFER_INFO;
 
 typedef enum {
   EdkiiUfsCardRefClkFreq19p2Mhz,
@@ -136,4 +198,22 @@ struct _EDKII_UFS_HC_PLATFORM_PROTOCOL {
   /// Flag to skip link startup.
   ///
   BOOLEAN                                   SkipLinkStartup;
+  ///
+  /// Version 4: EDKII_UFS_HC_QUIRK_* flags. 0 = standard UFSHCI behavior.
+  ///
+  UINT32                                    Quirks;
+  ///
+  /// Version 4: maximum data byte count described by one PRDT entry; must be
+  /// a non-zero multiple of 4 to take effect. 0 = UFS_MAX_DATA_LEN_PER_PRD
+  /// (256 KiB). Samsung Exynos hosts use 4096.
+  ///
+  UINT32                                    MaxDataLenPerPrd;
+  ///
+  /// Version 4: size in bytes of one PRDT entry as walked by the host
+  /// controller; must be a multiple of 4 and at least sizeof (UTP_TR_PRD)
+  /// to take effect. The bytes after the standard 16-byte entry are
+  /// zero-filled. 0 = sizeof (UTP_TR_PRD) (16). Samsung FMP "DESCTYPE 3"
+  /// uses 128.
+  ///
+  UINT32                                    PrdtEntrySize;
 };

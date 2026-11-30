@@ -70,6 +70,191 @@ UfsMmioWrite32 (
   return Status;
 }
 
+//
+// UFSHCI OCS value "Fatal Error".
+//
+#define UFS_HC_TRD_OCS_FATAL_ERROR  0x07
+
+//
+// Helpers for EDKII_UFS_HC_PLATFORM_PROTOCOL version 4. Without a platform
+// protocol, with a version < 4 one, or with zero-valued version 4 fields
+// they return the standard UFSHCI values, so the behavior is unchanged.
+//
+
+/**
+  Check whether the platform protocol (version 4 or later) sets a quirk flag.
+
+  @param[in] Quirk   One EDKII_UFS_HC_QUIRK_* flag.
+
+  @retval TRUE       The quirk applies.
+  @retval FALSE      The quirk does not apply.
+**/
+STATIC
+BOOLEAN
+UfsHcHasQuirk (
+  IN UINT32  Quirk
+  )
+{
+  return (BOOLEAN)((mUfsHcPlatform != NULL) &&
+                   (mUfsHcPlatform->Version >= 4) &&
+                   ((mUfsHcPlatform->Quirks & Quirk) != 0));
+}
+
+/**
+  Get the maximum data byte count described by one PRDT entry.
+
+  @return MaxDataLenPerPrd of a version 4 platform protocol if it is valid,
+          UFS_MAX_DATA_LEN_PER_PRD otherwise.
+**/
+STATIC
+UINT32
+UfsGetMaxDataLenPerPrd (
+  VOID
+  )
+{
+  if ((mUfsHcPlatform != NULL) && (mUfsHcPlatform->Version >= 4) &&
+      (mUfsHcPlatform->MaxDataLenPerPrd != 0) &&
+      ((mUfsHcPlatform->MaxDataLenPerPrd & (BIT1 | BIT0)) == 0) &&
+      (mUfsHcPlatform->MaxDataLenPerPrd <= UFS_MAX_DATA_LEN_PER_PRD))
+  {
+    return mUfsHcPlatform->MaxDataLenPerPrd;
+  }
+
+  return UFS_MAX_DATA_LEN_PER_PRD;
+}
+
+/**
+  Get the size of one PRDT entry as walked by the host controller.
+
+  @return PrdtEntrySize of a version 4 platform protocol if it is valid,
+          sizeof (UTP_TR_PRD) otherwise.
+**/
+STATIC
+UINT32
+UfsGetPrdtEntrySize (
+  VOID
+  )
+{
+  if ((mUfsHcPlatform != NULL) && (mUfsHcPlatform->Version >= 4) &&
+      (mUfsHcPlatform->PrdtEntrySize >= sizeof (UTP_TR_PRD)) &&
+      ((mUfsHcPlatform->PrdtEntrySize & (BIT1 | BIT0)) == 0))
+  {
+    return mUfsHcPlatform->PrdtEntrySize;
+  }
+
+  return sizeof (UTP_TR_PRD);
+}
+
+/**
+  Encode a byte length/offset (a multiple of 4) for the UTRD RuL, RuO and
+  PrdtO fields: dwords per UFSHCI, bytes with
+  EDKII_UFS_HC_QUIRK_PRDT_BYTE_GRANULARITY.
+
+  @param[in] Bytes   The length or offset in bytes.
+
+  @return The value to store in the UTRD field.
+**/
+STATIC
+UINT16
+UfsTrdEncodeLength (
+  IN UINTN  Bytes
+  )
+{
+  if (UfsHcHasQuirk (EDKII_UFS_HC_QUIRK_PRDT_BYTE_GRANULARITY)) {
+    return (UINT16)Bytes;
+  }
+
+  return (UINT16)(Bytes / sizeof (UINT32));
+}
+
+/**
+  Decode a UTRD RuL, RuO or PrdtO field into bytes.
+
+  @param[in] Value   The UTRD field value.
+
+  @return The length or offset in bytes.
+**/
+STATIC
+UINTN
+UfsTrdDecodeLength (
+  IN UINT16  Value
+  )
+{
+  if (UfsHcHasQuirk (EDKII_UFS_HC_QUIRK_PRDT_BYTE_GRANULARITY)) {
+    return Value;
+  }
+
+  return (UINTN)Value * sizeof (UINT32);
+}
+
+/**
+  Encode the number of PRDT entries for the UTRD PrdtL field: entries per
+  UFSHCI, bytes with EDKII_UFS_HC_QUIRK_PRDT_BYTE_GRANULARITY.
+
+  @param[in] Entries  The number of PRDT entries.
+
+  @return The value to store in PrdtL; the caller must check it fits UINT16.
+**/
+STATIC
+UINTN
+UfsTrdEncodePrdtLength (
+  IN UINTN  Entries
+  )
+{
+  if (UfsHcHasQuirk (EDKII_UFS_HC_QUIRK_PRDT_BYTE_GRANULARITY)) {
+    return Entries * UfsGetPrdtEntrySize ();
+  }
+
+  return Entries;
+}
+
+/**
+  Decode the UTRD PrdtL field into the size of the PRDT in bytes.
+
+  @param[in] PrdtL   The UTRD PrdtL field value.
+
+  @return The size of the PRDT in bytes.
+**/
+STATIC
+UINTN
+UfsTrdDecodePrdtLength (
+  IN UINT16  PrdtL
+  )
+{
+  if (UfsHcHasQuirk (EDKII_UFS_HC_QUIRK_PRDT_BYTE_GRANULARITY)) {
+    return PrdtL;
+  }
+
+  return (UINTN)PrdtL * UfsGetPrdtEntrySize ();
+}
+
+/**
+  Check whether the OCS of a completed SCSI command means success.
+
+  @param[in] Trd        The UTP Transfer Request Descriptor.
+  @param[in] Response   The Response UPIU of the request.
+
+  @retval TRUE          OCS is success (or a quirky "Fatal Error" with a
+                        valid response, see
+                        EDKII_UFS_HC_QUIRK_OCS_FATAL_WITH_RESPONSE).
+  @retval FALSE         OCS reports an error.
+**/
+STATIC
+BOOLEAN
+UfsIsScsiOcsSuccess (
+  IN UTP_TRD            *Trd,
+  IN UTP_RESPONSE_UPIU  *Response
+  )
+{
+  if (Trd->Ocs == 0) {
+    return TRUE;
+  }
+
+  return (BOOLEAN)(UfsHcHasQuirk (EDKII_UFS_HC_QUIRK_OCS_FATAL_WITH_RESPONSE) &&
+                   (Trd->Ocs == UFS_HC_TRD_OCS_FATAL_ERROR) &&
+                   ((Response->Response != 0) || (Response->Status != 0)));
+}
+
 /**
   Wait for the value of the specified system memory set to the test value.
 
@@ -389,10 +574,13 @@ UfsInitUtpPrdt (
   IN  UINT32      BufferSize
   )
 {
-  UINTN   PrdtIndex;
-  UINT32  RemainingLen;
-  UINT8   *Remaining;
-  UINTN   PrdtNumber;
+  UINTN       PrdtIndex;
+  UINT32      RemainingLen;
+  UINT8       *Remaining;
+  UINTN       PrdtNumber;
+  UINT32      MaxDataLen;
+  UINT32      EntrySize;
+  UTP_TR_PRD  *Entry;
 
   ASSERT (((UINTN)Buffer & (BIT0 | BIT1)) == 0);
   ASSERT ((BufferSize & (BIT1 | BIT0)) == 0);
@@ -401,21 +589,28 @@ UfsInitUtpPrdt (
     return EFI_SUCCESS;
   }
 
+  //
+  // The entry size and the data length per entry default to the UFSHCI
+  // values and can be changed by a version 4 platform protocol.
+  //
+  MaxDataLen   = UfsGetMaxDataLenPerPrd ();
+  EntrySize    = UfsGetPrdtEntrySize ();
   RemainingLen = BufferSize;
   Remaining    = Buffer;
-  PrdtNumber   = (UINTN)DivU64x32 ((UINT64)BufferSize + UFS_MAX_DATA_LEN_PER_PRD - 1, UFS_MAX_DATA_LEN_PER_PRD);
+  PrdtNumber   = (UINTN)DivU64x32 ((UINT64)BufferSize + MaxDataLen - 1, MaxDataLen);
 
   for (PrdtIndex = 0; PrdtIndex < PrdtNumber; PrdtIndex++) {
-    if (RemainingLen < UFS_MAX_DATA_LEN_PER_PRD) {
-      Prdt[PrdtIndex].DbCount = (UINT32)RemainingLen - 1;
+    Entry = (UTP_TR_PRD *)((UINT8 *)Prdt + PrdtIndex * EntrySize);
+    if (RemainingLen < MaxDataLen) {
+      Entry->DbCount = (UINT32)RemainingLen - 1;
     } else {
-      Prdt[PrdtIndex].DbCount = UFS_MAX_DATA_LEN_PER_PRD - 1;
+      Entry->DbCount = MaxDataLen - 1;
     }
 
-    Prdt[PrdtIndex].DbAddr  = (UINT32)RShiftU64 ((UINT64)(UINTN)Remaining, 2);
-    Prdt[PrdtIndex].DbAddrU = (UINT32)RShiftU64 ((UINT64)(UINTN)Remaining, 32);
-    RemainingLen           -= UFS_MAX_DATA_LEN_PER_PRD;
-    Remaining              += UFS_MAX_DATA_LEN_PER_PRD;
+    Entry->DbAddr  = (UINT32)RShiftU64 ((UINT64)(UINTN)Remaining, 2);
+    Entry->DbAddrU = (UINT32)RShiftU64 ((UINT64)(UINTN)Remaining, 32);
+    RemainingLen  -= MaxDataLen;
+    Remaining     += MaxDataLen;
   }
 
   return EFI_SUCCESS;
@@ -523,9 +718,12 @@ UfsCreateScsiCommandDesc (
     DataDirection = UfsNoData;
   }
 
-  PrdtNumber = (UINTN)DivU64x32 ((UINT64)DataLen + UFS_MAX_DATA_LEN_PER_PRD - 1, UFS_MAX_DATA_LEN_PER_PRD);
+  PrdtNumber = (UINTN)DivU64x32 ((UINT64)DataLen + UfsGetMaxDataLenPerPrd () - 1, UfsGetMaxDataLenPerPrd ());
+  if (UfsTrdEncodePrdtLength (PrdtNumber) > MAX_UINT16) {
+    return EFI_INVALID_PARAMETER;
+  }
 
-  TotalLen = ROUNDUP8 (sizeof (UTP_COMMAND_UPIU)) + ROUNDUP8 (sizeof (UTP_RESPONSE_UPIU)) + PrdtNumber * sizeof (UTP_TR_PRD);
+  TotalLen = ROUNDUP8 (sizeof (UTP_COMMAND_UPIU)) + ROUNDUP8 (sizeof (UTP_RESPONSE_UPIU)) + PrdtNumber * UfsGetPrdtEntrySize ();
 
   Status = UfsAllocateAlignCommonBuffer (Private, TotalLen, CmdDescHost, &CmdDescPhyAddr, CmdDescMapping);
   if (EFI_ERROR (Status)) {
@@ -547,10 +745,10 @@ UfsCreateScsiCommandDesc (
   Trd->Ocs    = UFS_HC_TRD_OCS_INIT_VALUE;
   Trd->UcdBa  = (UINT32)RShiftU64 ((UINT64)CmdDescPhyAddr, 7);
   Trd->UcdBaU = (UINT32)RShiftU64 ((UINT64)CmdDescPhyAddr, 32);
-  Trd->RuL    = (UINT16)DivU64x32 ((UINT64)ROUNDUP8 (sizeof (UTP_RESPONSE_UPIU)), sizeof (UINT32));
-  Trd->RuO    = (UINT16)DivU64x32 ((UINT64)ROUNDUP8 (sizeof (UTP_COMMAND_UPIU)), sizeof (UINT32));
-  Trd->PrdtL  = (UINT16)PrdtNumber;
-  Trd->PrdtO  = (UINT16)DivU64x32 ((UINT64)(ROUNDUP8 (sizeof (UTP_COMMAND_UPIU)) + ROUNDUP8 (sizeof (UTP_RESPONSE_UPIU))), sizeof (UINT32));
+  Trd->RuL    = UfsTrdEncodeLength (ROUNDUP8 (sizeof (UTP_RESPONSE_UPIU)));
+  Trd->RuO    = UfsTrdEncodeLength (ROUNDUP8 (sizeof (UTP_COMMAND_UPIU)));
+  Trd->PrdtL  = (UINT16)UfsTrdEncodePrdtLength (PrdtNumber);
+  Trd->PrdtO  = UfsTrdEncodeLength (ROUNDUP8 (sizeof (UTP_COMMAND_UPIU)) + ROUNDUP8 (sizeof (UTP_RESPONSE_UPIU)));
   return EFI_SUCCESS;
 }
 
@@ -640,11 +838,11 @@ UfsCreateDMCommandDesc (
   Trd->UcdBa  = (UINT32)RShiftU64 ((UINT64)CmdDescPhyAddr, 7);
   Trd->UcdBaU = (UINT32)RShiftU64 ((UINT64)CmdDescPhyAddr, 32);
   if (Opcode == UtpQueryFuncOpcodeWrDesc) {
-    Trd->RuL = (UINT16)DivU64x32 ((UINT64)ROUNDUP8 (sizeof (UTP_QUERY_RESP_UPIU)), sizeof (UINT32));
-    Trd->RuO = (UINT16)DivU64x32 ((UINT64)ROUNDUP8 (sizeof (UTP_QUERY_REQ_UPIU)) + ROUNDUP8 (DataSize), sizeof (UINT32));
+    Trd->RuL = UfsTrdEncodeLength (ROUNDUP8 (sizeof (UTP_QUERY_RESP_UPIU)));
+    Trd->RuO = UfsTrdEncodeLength (ROUNDUP8 (sizeof (UTP_QUERY_REQ_UPIU)) + ROUNDUP8 (DataSize));
   } else {
-    Trd->RuL = (UINT16)DivU64x32 ((UINT64)ROUNDUP8 (sizeof (UTP_QUERY_RESP_UPIU)) + ROUNDUP8 (DataSize), sizeof (UINT32));
-    Trd->RuO = (UINT16)DivU64x32 ((UINT64)ROUNDUP8 (sizeof (UTP_QUERY_REQ_UPIU)), sizeof (UINT32));
+    Trd->RuL = UfsTrdEncodeLength (ROUNDUP8 (sizeof (UTP_QUERY_RESP_UPIU)) + ROUNDUP8 (DataSize));
+    Trd->RuO = UfsTrdEncodeLength (ROUNDUP8 (sizeof (UTP_QUERY_REQ_UPIU)));
   }
 
   // UFS DM Command, PRDT Length must be Zero.
@@ -701,8 +899,8 @@ UfsCreateNopCommandDesc (
   Trd->Ocs    = UFS_HC_TRD_OCS_INIT_VALUE;
   Trd->UcdBa  = (UINT32)RShiftU64 ((UINT64)CmdDescPhyAddr, 7);
   Trd->UcdBaU = (UINT32)RShiftU64 ((UINT64)CmdDescPhyAddr, 32);
-  Trd->RuL    = (UINT16)DivU64x32 ((UINT64)ROUNDUP8 (sizeof (UTP_NOP_IN_UPIU)), sizeof (UINT32));
-  Trd->RuO    = (UINT16)DivU64x32 ((UINT64)ROUNDUP8 (sizeof (UTP_NOP_OUT_UPIU)), sizeof (UINT32));
+  Trd->RuL    = UfsTrdEncodeLength (ROUNDUP8 (sizeof (UTP_NOP_IN_UPIU)));
+  Trd->RuO    = UfsTrdEncodeLength (ROUNDUP8 (sizeof (UTP_NOP_OUT_UPIU)));
 
   return EFI_SUCCESS;
 }
@@ -752,16 +950,19 @@ UfsFindAvailableSlotInTrl (
 
   @param[in]  Private       The pointer to the UFS_PASS_THRU_PRIVATE_DATA data structure.
   @param[in]  Slot          The slot to be started.
+  @param[in]  CmdDescHost   The host address of the slot's UTP Command Descriptor.
 
 **/
 EFI_STATUS
 UfsStartExecCmd (
   IN  UFS_PASS_THRU_PRIVATE_DATA  *Private,
-  IN  UINT8                       Slot
+  IN  UINT8                       Slot,
+  IN  VOID                        *CmdDescHost
   )
 {
-  UINT32      Data;
-  EFI_STATUS  Status;
+  UINT32                      Data;
+  EFI_STATUS                  Status;
+  EDKII_UFS_HC_TRANSFER_INFO  TransferInfo;
 
   Status = UfsMmioRead32 (Private, UFS_HC_UTRLRSR_OFFSET, &Data);
   if (EFI_ERROR (Status)) {
@@ -771,6 +972,22 @@ UfsStartExecCmd (
   if ((Data & UFS_HC_UTRLRSR) != UFS_HC_UTRLRSR) {
     Status = UfsMmioWrite32 (Private, UFS_HC_UTRLRSR_OFFSET, UFS_HC_UTRLRSR);
     if (EFI_ERROR (Status)) {
+      return Status;
+    }
+  }
+
+  //
+  // Let a version 4 platform protocol that opted in do per-request vendor
+  // setup (e.g. the Exynos NEXUS type of the slot) before the doorbell.
+  //
+  if (UfsHcHasQuirk (EDKII_UFS_HC_QUIRK_PRE_TRANSFER_CALLBACK) && (mUfsHcPlatform->Callback != NULL)) {
+    TransferInfo.Slot            = Slot;
+    TransferInfo.TransactionType = (CmdDescHost != NULL) ? (*(UINT8 *)CmdDescHost & 0x3F) : 0xFF;
+    TransferInfo.Trd             = ((UTP_TRD *)Private->UtpTrlBase) + Slot;
+    TransferInfo.CmdDescHost     = CmdDescHost;
+    Status                       = mUfsHcPlatform->Callback (Private->Handle, EdkiiUfsHcPreTransfer, &TransferInfo);
+    if (EFI_ERROR (Status)) {
+      DEBUG ((DEBUG_ERROR, "Failure from platform driver during EdkiiUfsHcPreTransfer, Status = %r\n", Status));
       return Status;
     }
   }
@@ -810,7 +1027,16 @@ UfsStopExecCmd (
       return Status;
     }
 
-    Status = UfsMmioWrite32 (Private, UFS_HC_UTRLCLR_OFFSET, Data & ~(BIT0 << Slot));
+    if (UfsHcHasQuirk (EDKII_UFS_HC_QUIRK_INVERTED_LIST_CLEAR)) {
+      //
+      // Controller clears the slots whose bits are written as '1'.
+      //
+      Data = BIT0 << Slot;
+    } else {
+      Data &= ~(BIT0 << Slot);
+    }
+
+    Status = UfsMmioWrite32 (Private, UFS_HC_UTRLCLR_OFFSET, Data);
     if (EFI_ERROR (Status)) {
       return Status;
     }
@@ -931,14 +1157,14 @@ UfsSendDmRequestRetry (
   }
 
   UfsHc     = Private->UfsHostController;
-  QueryResp = (UTP_QUERY_RESP_UPIU *)((UINT8 *)CmdDescHost + Trd->RuO * sizeof (UINT32));
+  QueryResp = (UTP_QUERY_RESP_UPIU *)((UINT8 *)CmdDescHost + UfsTrdDecodeLength (Trd->RuO));
   ASSERT (QueryResp != NULL);
-  CmdDescSize = Trd->RuO * sizeof (UINT32) + Trd->RuL * sizeof (UINT32);
+  CmdDescSize = UfsTrdDecodeLength (Trd->RuO) + UfsTrdDecodeLength (Trd->RuL);
 
   //
   // Start to execute the transfer request.
   //
-  UfsStartExecCmd (Private, Slot);
+  UfsStartExecCmd (Private, Slot, CmdDescHost);
 
   //
   // Wait for the completion of the transfer request.
@@ -1285,14 +1511,14 @@ UfsExecNopCmds (
   // Check the transfer request result.
   //
   UfsHc     = Private->UfsHostController;
-  NopInUpiu = (UTP_NOP_IN_UPIU *)((UINT8 *)CmdDescHost + Trd->RuO * sizeof (UINT32));
+  NopInUpiu = (UTP_NOP_IN_UPIU *)((UINT8 *)CmdDescHost + UfsTrdDecodeLength (Trd->RuO));
   ASSERT (NopInUpiu != NULL);
-  CmdDescSize = Trd->RuO * sizeof (UINT32) + Trd->RuL * sizeof (UINT32);
+  CmdDescSize = UfsTrdDecodeLength (Trd->RuO) + UfsTrdDecodeLength (Trd->RuL);
 
   //
   // Start to execute the transfer request.
   //
-  UfsStartExecCmd (Private, Slot);
+  UfsStartExecCmd (Private, Slot, CmdDescHost);
 
   //
   // Wait for the completion of the transfer request.
@@ -1542,7 +1768,7 @@ UfsExecScsiCmds (
     return Status;
   }
 
-  TransReq->CmdDescSize = TransReq->Trd->PrdtO * sizeof (UINT32) + TransReq->Trd->PrdtL * sizeof (UTP_TR_PRD);
+  TransReq->CmdDescSize = UfsTrdDecodeLength (TransReq->Trd->PrdtO) + UfsTrdDecodePrdtLength (TransReq->Trd->PrdtL);
 
   Status = UfsPrepareDataTransferBuffer (Private, TransReq);
   if (EFI_ERROR (Status)) {
@@ -1562,7 +1788,7 @@ UfsExecScsiCmds (
   //
   // Start to execute the transfer request.
   //
-  UfsStartExecCmd (Private, TransReq->Slot);
+  UfsStartExecCmd (Private, TransReq->Slot, TransReq->CmdDescHost);
 
   //
   // Immediately return for async I/O.
@@ -1582,7 +1808,7 @@ UfsExecScsiCmds (
   //
   // Get sense data if exists
   //
-  Response = (UTP_RESPONSE_UPIU *)((UINT8 *)TransReq->CmdDescHost + TransReq->Trd->RuO * sizeof (UINT32));
+  Response = (UTP_RESPONSE_UPIU *)((UINT8 *)TransReq->CmdDescHost + UfsTrdDecodeLength (TransReq->Trd->RuO));
   ASSERT (Response != NULL);
   SenseDataLen = Response->SenseDataLen;
   SwapLittleEndianToBigEndian ((UINT8 *)&SenseDataLen, sizeof (UINT16));
@@ -1609,7 +1835,7 @@ UfsExecScsiCmds (
     goto Exit;
   }
 
-  if (TransReq->Trd->Ocs == 0) {
+  if (UfsIsScsiOcsSuccess (TransReq->Trd, Response)) {
     if (Packet->DataDirection == EFI_EXT_SCSI_DATA_DIRECTION_READ) {
       if ((Response->Flags & BIT5) == BIT5) {
         ResTranCount = Response->ResTranCount;
@@ -2356,7 +2582,7 @@ ProcessAsyncTaskList (
         //
         // Get sense data if exists
         //
-        Response = (UTP_RESPONSE_UPIU *)((UINT8 *)TransReq->CmdDescHost + TransReq->Trd->RuO * sizeof (UINT32));
+        Response = (UTP_RESPONSE_UPIU *)((UINT8 *)TransReq->CmdDescHost + UfsTrdDecodeLength (TransReq->Trd->RuO));
         ASSERT (Response != NULL);
         SenseDataLen = Response->SenseDataLen;
         SwapLittleEndianToBigEndian ((UINT8 *)&SenseDataLen, sizeof (UINT16));
@@ -2383,7 +2609,7 @@ ProcessAsyncTaskList (
           continue;
         }
 
-        if (TransReq->Trd->Ocs == 0) {
+        if (UfsIsScsiOcsSuccess (TransReq->Trd, Response)) {
           if (Packet->DataDirection == EFI_EXT_SCSI_DATA_DIRECTION_READ) {
             if ((Response->Flags & BIT5) == BIT5) {
               ResTranCount = Response->ResTranCount;
