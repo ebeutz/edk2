@@ -123,3 +123,11 @@
   gPixel7aPkgTokenSpaceGuid.PcdVolumeDownGpioBit|1|UINT8|0x00000043
   ## Holding a single key at least this long (ms) produces Enter.
   gPixel7aPkgTokenSpaceGuid.PcdVolumeKeyLongPressMs|800|UINT32|0x00000044
+  ## Report the PMIC power key (read through ACPM, TensorG2Pkg
+  #  S2mpgPowerKeyLib) as Enter from VolumeKeyDxe.
+  gPixel7aPkgTokenSpaceGuid.PcdPowerKeyEnable|TRUE|BOOLEAN|0x00000045
+
+  ## DWC3 USB controller that PrePi halts before allocating any memory: the
+  #  Android bootloader leaves it running in device (fastboot) mode with
+  #  its event buffer in memory we reuse. 0 = skip.
+  gPixel7aPkgTokenSpaceGuid.PcdEarlyDwc3QuiesceBase|0x11210000|UINT64|0x00000050

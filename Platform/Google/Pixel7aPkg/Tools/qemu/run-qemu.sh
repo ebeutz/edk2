@@ -17,7 +17,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_DIR="$(cd "${SCRIPT_DIR}/../../../../.." && pwd)"
-FD="${WORKSPACE_DIR}/Build/Pixel7a/DEBUG_GCC/FV/PIXEL7A.fd"
+FD="${WORKSPACE_DIR}/Build/Pixel7aQemu/DEBUG_GCC/FV/PIXEL7A.fd"
 VIRT=on
 TEST_DTB=0
 FB=""

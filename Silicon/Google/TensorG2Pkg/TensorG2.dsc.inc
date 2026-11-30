@@ -14,6 +14,7 @@
 [LibraryClasses.common]
   ExynosWdtLib|Silicon/Google/TensorG2Pkg/Library/ExynosWdtLib/ExynosWdtLib.inf
   ExynosHsI2cLib|Silicon/Google/TensorG2Pkg/Library/ExynosHsI2cLib/ExynosHsI2cLib.inf
+  Dwc3QuiesceLib|Silicon/Google/TensorG2Pkg/Library/Dwc3QuiesceLib/Dwc3QuiesceLib.inf
   ExynosAcpmLib|Silicon/Google/TensorG2Pkg/Library/ExynosAcpmLib/ExynosAcpmLib.inf
   S2mpgPowerKeyLib|Silicon/Google/TensorG2Pkg/Library/S2mpgPowerKeyLib/S2mpgPowerKeyLib.inf
 

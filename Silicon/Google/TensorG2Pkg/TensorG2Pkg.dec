@@ -29,6 +29,7 @@
   ExynosAcpmLib|Include/Library/ExynosAcpmLib.h
   S2mpgPowerKeyLib|Include/Library/S2mpgPowerKeyLib.h
   ExynosHsI2cLib|Include/Library/ExynosHsI2cLib.h
+  Dwc3QuiesceLib|Include/Library/Dwc3QuiesceLib.h
 
 [Guids]
   gTensorG2PkgTokenSpaceGuid     = { 0xac31f218, 0x2969, 0x498f, { 0x89, 0x60, 0x0e, 0x9a, 0x88, 0x2d, 0x19, 0x75 } }

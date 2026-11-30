@@ -45,6 +45,7 @@
   CacheMaintenanceLib
   DebugLib
   ExtractGuidedSectionLib
+  Dwc3QuiesceLib
   ExynosWdtLib
   FdtLib
   HobLib
@@ -68,6 +69,7 @@
   gEmbeddedTokenSpaceGuid.PcdPrePiProduceMemoryTypeInformationHob
 
 [FixedPcd]
+  gPixel7aPkgTokenSpaceGuid.PcdEarlyDwc3QuiesceBase
   gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString
 
   gArmTokenSpaceGuid.PcdFdSize

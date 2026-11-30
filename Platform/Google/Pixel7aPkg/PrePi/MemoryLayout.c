@@ -38,6 +38,7 @@
 #include "PrePi.h"
 
 #include <Library/CacheMaintenanceLib.h>
+#include <Library/Dwc3QuiesceLib.h>
 #include <Library/ExynosWdtLib.h>
 #include <Library/FdtLib.h>
 #include <Protocol/GraphicsOutput.h>
@@ -996,6 +997,14 @@ PrePiDiscoverMemory (
   // 0 (QEMU_SIM builds) makes this a no-op.
   //
   ExynosWdtDisableAll ();
+
+  //
+  // The ABL's fastboot USB gadget is still running and would DMA events
+  // into its event buffer (memory we are about to reuse) on any bus
+  // activity, e.g. when the cable is unplugged. Halt it and detach the
+  // event buffers. A base address PCD of 0 (QEMU_SIM) makes this a no-op.
+  //
+  Dwc3Quiesce ((UINTN)FixedPcdGet64 (PcdEarlyDwc3QuiesceBase));
 
   if ((Fdt == NULL) || (((UINTN)Fdt & 7) != 0) || (FdtCheckHeader (Fdt) != 0)) {
     PrePiFatal ("PrePi: no valid DTB in x0, cannot discover memory\n");

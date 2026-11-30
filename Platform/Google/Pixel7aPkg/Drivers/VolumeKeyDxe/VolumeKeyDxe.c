@@ -42,6 +42,7 @@
 #include <Library/IoLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PcdLib.h>
+#include <Library/S2mpgPowerKeyLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
@@ -142,14 +143,30 @@ GpioKeyIsPressed (
   return (MmioRead32 (Key->Register) & Key->Mask) == 0;
 }
 
+/**
+  Read the power key from the S2MPG12 PMIC (through ACPM).
+
+  @param[in]  Context  Unused.
+
+  @retval TRUE  The key is pressed.
+**/
+STATIC
+BOOLEAN
+PowerKeyIsPressed (
+  IN CONST VOID  *Context
+  )
+{
+  return S2mpgPowerKeyPressed ();
+}
+
 //
-// Key sources. To add a key (e.g. the PMIC power key), append an entry:
-//   { "power", KeyRoleSelect, PowerKeyIsPressed, NULL },
-// where PowerKeyIsPressed() wraps e.g. S2mpgPowerKeyPressed().
+// Key sources. To add a key, append an entry with its role and a "pressed?"
+// callback.
 //
 STATIC KEY_SOURCE  mKeySources[] = {
-  { "volume-up",   KeyRoleUp,   GpioKeyIsPressed, &mVolumeUp   },
-  { "volume-down", KeyRoleDown, GpioKeyIsPressed, &mVolumeDown },
+  { "volume-up",   KeyRoleUp,     GpioKeyIsPressed,  &mVolumeUp   },
+  { "volume-down", KeyRoleDown,   GpioKeyIsPressed,  &mVolumeDown },
+  { "power",       KeyRoleSelect, PowerKeyIsPressed, NULL         },
 };
 
 STATIC KEY_STATE  mKeyState[ARRAY_SIZE (mKeySources)];
@@ -706,17 +723,31 @@ VolumeKeyDxeInitialize (
   EFI_STATUS  Status;
   UINTN       Index;
   UINTN       Enabled;
+  BOOLEAN     PowerKeyReady;
 
   mVolumeUp.Register   = (UINTN)FixedPcdGet64 (PcdVolumeUpGpioDataReg);
   mVolumeUp.Mask       = 1U << FixedPcdGet8 (PcdVolumeUpGpioBit);
   mVolumeDown.Register = (UINTN)FixedPcdGet64 (PcdVolumeDownGpioDataReg);
   mVolumeDown.Mask     = 1U << FixedPcdGet8 (PcdVolumeDownGpioBit);
 
+  PowerKeyReady = FALSE;
+  if (FixedPcdGetBool (PcdPowerKeyEnable)) {
+    Status        = S2mpgPowerKeyInit ();
+    PowerKeyReady = !EFI_ERROR (Status);
+    if (!PowerKeyReady) {
+      DEBUG ((DEBUG_WARN, "%a: power key unavailable: %r\n", __func__, Status));
+    }
+  }
+
   Enabled = 0;
   for (Index = 0; Index < ARRAY_SIZE (mKeySources); Index++) {
     if ((mKeySources[Index].IsPressed == GpioKeyIsPressed) &&
         (((CONST GPIO_KEY *)mKeySources[Index].Context)->Register == 0))
     {
+      continue;
+    }
+
+    if ((mKeySources[Index].IsPressed == PowerKeyIsPressed) && !PowerKeyReady) {
       continue;
     }
 

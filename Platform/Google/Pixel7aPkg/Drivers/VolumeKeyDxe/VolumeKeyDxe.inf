@@ -23,6 +23,7 @@
   MdeModulePkg/MdeModulePkg.dec
   MdePkg/MdePkg.dec
   Platform/Google/Pixel7aPkg/Pixel7aPkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
 
 [LibraryClasses]
   BaseLib
@@ -32,6 +33,7 @@
   IoLib
   MemoryAllocationLib
   PcdLib
+  S2mpgPowerKeyLib
   TimerLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
@@ -54,6 +56,7 @@
   gPixel7aPkgTokenSpaceGuid.PcdVolumeDownGpioDataReg
   gPixel7aPkgTokenSpaceGuid.PcdVolumeDownGpioBit
   gPixel7aPkgTokenSpaceGuid.PcdVolumeKeyLongPressMs
+  gPixel7aPkgTokenSpaceGuid.PcdPowerKeyEnable
 
 [Depex]
   TRUE

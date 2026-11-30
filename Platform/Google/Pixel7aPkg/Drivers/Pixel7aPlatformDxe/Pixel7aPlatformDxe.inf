@@ -1,7 +1,6 @@
 ## @file
-#  Pixel 7a platform DXE driver: declares that the platform describes its
-#  hardware to the OS with a device tree (no ACPI), so that FdtClientDxe
-#  installs the (boot loader provided) DTB as the EFI DT configuration table.
+#  Google Pixel 7a platform glue: EFI_RT_PROPERTIES_TABLE and persistence of
+#  UEFI variables to \NvVars on a FAT volume.
 #
 #  Copyright (c) 2026, The EDK II contributors. All rights reserved.
 #  SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -20,17 +19,27 @@
   Pixel7aPlatformDxe.c
 
 [Packages]
-  EmbeddedPkg/EmbeddedPkg.dec
   MdeModulePkg/MdeModulePkg.dec
   MdePkg/MdePkg.dec
+  OvmfPkg/OvmfPkg.dec
 
 [LibraryClasses]
+  BaseMemoryLib
   DebugLib
+  MemoryAllocationLib
+  NvVarsFileLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
+  UefiLib
+  UefiRuntimeServicesTableLib
+
+[Protocols]
+  gEfiBlockIoProtocolGuid                  ## SOMETIMES_CONSUMES
+  gEfiSimpleFileSystemProtocolGuid         ## NOTIFY
 
 [Guids]
-  gEdkiiPlatformHasDeviceTreeGuid          ## PRODUCES ## PROTOCOL
+  gEfiEventExitBootServicesGuid            ## CONSUMES ## Event
+  gEfiRtPropertiesTableGuid                ## PRODUCES ## SystemTable
 
 [Depex]
-  TRUE
+  gEfiVariableArchProtocolGuid AND gEfiVariableWriteArchProtocolGuid

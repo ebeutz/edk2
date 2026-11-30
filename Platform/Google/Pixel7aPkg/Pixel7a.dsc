@@ -35,7 +35,14 @@
   PLATFORM_GUID                  = CB71798B-4F16-4D99-B9DC-F8A9A2B90FE6
   PLATFORM_VERSION               = 0.1
   DSC_SPECIFICATION              = 0x0001001B
+!ifndef QEMU_SIM
+  DEFINE QEMU_SIM                = FALSE
+!endif
+!if $(QEMU_SIM) == TRUE
+  OUTPUT_DIRECTORY               = Build/Pixel7aQemu
+!else
   OUTPUT_DIRECTORY               = Build/Pixel7a
+!endif
   SUPPORTED_ARCHITECTURES        = AARCH64
   BUILD_TARGETS                  = DEBUG|RELEASE|NOOPT
   SKUID_IDENTIFIER               = DEFAULT
@@ -50,9 +57,71 @@
 !ifndef QEMU_KEYS
   DEFINE QEMU_KEYS               = FALSE
 !endif
+  #
+  # UFS: only attaches when the bootloader left the UFS link up (see
+  # Silicon/Google/TensorG2Pkg/Drivers/TensorG2UfsDxe/README.md).
+  #
 !ifndef ENABLE_UFS
+!if $(QEMU_SIM) == TRUE
   DEFINE ENABLE_UFS              = FALSE
+!else
+  DEFINE ENABLE_UFS              = TRUE
 !endif
+!endif
+
+  #
+  # USB: the DWC3 runs either as a host (keyboards, storage, Ethernet
+  # adapters, with VBUS sourced on the USB-C port) or as a device (the
+  # UsbMassStorageApp exposes UFS to a PC). Host mode is the default.
+  #
+!ifndef ENABLE_USB_DEVICE
+  DEFINE ENABLE_USB_DEVICE       = FALSE
+!endif
+!ifndef ENABLE_USB_HOST
+!if $(QEMU_SIM) == TRUE || $(ENABLE_USB_DEVICE) == TRUE
+  DEFINE ENABLE_USB_HOST         = FALSE
+!else
+  DEFINE ENABLE_USB_HOST         = TRUE
+!endif
+!endif
+!if $(ENABLE_USB_HOST) == TRUE && $(ENABLE_USB_DEVICE) == TRUE
+  !error ENABLE_USB_HOST and ENABLE_USB_DEVICE are mutually exclusive
+!endif
+!if $(ENABLE_USB_DEVICE) == TRUE && $(ENABLE_UFS) == FALSE
+  !error ENABLE_USB_DEVICE exposes UFS over USB and needs ENABLE_UFS=TRUE
+!endif
+
+  #
+  # Real-time clock: the S2MPG12 PMIC RTC (through ACPM), or a software
+  # clock (VirtualRealTimeClockLib) as a fallback.
+  #
+!ifndef PMIC_RTC
+!if $(QEMU_SIM) == TRUE
+  DEFINE PMIC_RTC                = FALSE
+!else
+  DEFINE PMIC_RTC                = TRUE
+!endif
+!endif
+
+  #
+  # Default OS hardware description handed over (changeable in Device
+  # Manager): device tree (FALSE) or ACPI (TRUE).
+  #
+!ifndef PREFER_ACPI
+  DEFINE PREFER_ACPI             = FALSE
+!endif
+
+  #
+  # Network stack (USB Ethernet adapters in host mode): IPv4/IPv6, PXE,
+  # HTTP(S) boot.
+  #
+!ifndef NETWORK_ENABLE
+  DEFINE NETWORK_ENABLE          = $(ENABLE_USB_HOST)
+!endif
+  DEFINE NETWORK_HTTP_BOOT_ENABLE       = TRUE
+  DEFINE NETWORK_ALLOW_HTTP_CONNECTIONS = TRUE
+  DEFINE NETWORK_ISCSI_ENABLE           = FALSE
+!include NetworkPkg/NetworkDefines.dsc.inc
 !ifndef DEBUG_OUTPUT
 !if $(QEMU_SIM) == TRUE
   DEFINE DEBUG_OUTPUT            = PL011
@@ -158,7 +227,27 @@
   CacheMaintenanceLib|ArmPkg/Library/ArmCacheMaintenanceLib/ArmCacheMaintenanceLib.inf
   CpuExceptionHandlerLib|UefiCpuPkg/Library/CpuExceptionHandlerLib/DxeCpuExceptionHandlerLib.inf
   ResetSystemLib|ArmPkg/Library/ArmPsciResetSystemLib/ArmPsciResetSystemLib.inf
+!if $(PMIC_RTC) == TRUE
+  RealTimeClockLib|Silicon/Google/TensorG2Pkg/Library/S2mpgRealTimeClockLib/S2mpgRealTimeClockLib.inf
+!else
   RealTimeClockLib|EmbeddedPkg/Library/VirtualRealTimeClockLib/VirtualRealTimeClockLib.inf
+!endif
+  DtPlatformDtbLoaderLib|Platform/Google/Pixel7aPkg/Library/DtbFromHobLoaderLib/DtbFromHobLoaderLib.inf
+  NvVarsFileLib|OvmfPkg/Library/NvVarsFileLib/NvVarsFileLib.inf
+  SerializeVariablesLib|OvmfPkg/Library/SerializeVariablesLib/SerializeVariablesLib.inf
+
+  #
+  # Crypto (TLS for HTTPS boot) and the network stack libraries.
+  #
+  IntrinsicLib|CryptoPkg/Library/IntrinsicLib/IntrinsicLib.inf
+!if $(NETWORK_TLS_ENABLE) == TRUE
+  OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLib.inf
+!else
+  OpensslLib|CryptoPkg/Library/OpensslLib/OpensslLibCrypto.inf
+!endif
+  BaseCryptLib|CryptoPkg/Library/BaseCryptLib/BaseCryptLib.inf
+  TlsLib|CryptoPkg/Library/TlsLib/TlsLib.inf
+!include NetworkPkg/NetworkLibs.dsc.inc
   TimeBaseLib|EmbeddedPkg/Library/TimeBaseLib/TimeBaseLib.inf
   RngLib|MdePkg/Library/BaseRngLibTimerLib/BaseRngLibTimerLib.inf
 
@@ -212,6 +301,11 @@
 
 [LibraryClasses.common.UEFI_DRIVER]
   MemoryAllocationLib|MdePkg/Library/UefiMemoryAllocationLib/UefiMemoryAllocationLib.inf
+  #
+  # TlsDxe & co. get their entropy from EFI_RNG_PROTOCOL (RngDxe: RNDR or
+  # SMCCC TRNG when the CPU/firmware provides one).
+  #
+  RngLib|MdePkg/Library/DxeRngLib/DxeRngLib.inf
   PerformanceLib|MdeModulePkg/Library/DxePerformanceLib/DxePerformanceLib.inf
   ExtractGuidedSectionLib|MdePkg/Library/DxeExtractGuidedSectionLib/DxeExtractGuidedSectionLib.inf
 
@@ -234,6 +328,7 @@
 !endif
 
 [BuildOptions]
+!include NetworkPkg/NetworkBuildOptions.dsc.inc
   GCC:RELEASE_*_*_CC_FLAGS  = -DMDEPKG_NDEBUG
   #
   # -fno-jump-tables: the PE/COFF self-relocation code in PrePi runs before
@@ -299,7 +394,34 @@
   gEfiMdeModulePkgTokenSpaceGuid.PcdEmuVariableNvModeEnable|TRUE
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxVariableSize|0x2000
   gEfiMdeModulePkgTokenSpaceGuid.PcdMaxAuthVariableSize|0x2800
+!if $(NETWORK_TLS_ENABLE) == TRUE
+  #
+  # Room for CA certificates (TlsCaCertificate) next to the boot options.
+  #
+  gEfiMdeModulePkgTokenSpaceGuid.PcdVariableStoreSize|0x80000
+  gEfiMdeModulePkgTokenSpaceGuid.PcdMaxVolatileVariableSize|0x40000
+!else
   gEfiMdeModulePkgTokenSpaceGuid.PcdVariableStoreSize|0x10000
+!endif
+
+  #
+  # DT / ACPI selection (EmbeddedPkg DtPlatformDxe) and ACPI tables
+  # (Platform/Google/Pixel7aPkg/AcpiTables).
+  #
+!if $(PREFER_ACPI) == TRUE
+  gEmbeddedTokenSpaceGuid.PcdDefaultDtPref|FALSE
+!else
+  gEmbeddedTokenSpaceGuid.PcdDefaultDtPref|TRUE
+!endif
+  gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiExposedTableVersions|0x20
+  gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiTableStorageFile|{ GUID("1F2DD166-88DC-4484-9347-83DC4E4A2FE0") }
+  gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiDefaultOemId|"EDK2  "
+  gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiDefaultOemTableId|0x2041374C45584950
+  gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiDefaultOemRevision|0x00000001
+  gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiDefaultCreatorId|0x324B4445
+  gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiDefaultCreatorRevision|0x00000001
+
+!include NetworkPkg/NetworkFixedPcds.dsc.inc
 
   # The UEFI Shell is registered as a boot option, and as the default boot
   # option when nothing else is bootable (no other input device than the
@@ -343,6 +465,8 @@
   gTensorG2PkgTokenSpaceGuid.PcdExynosWdtBase|0
   gTensorG2PkgTokenSpaceGuid.PcdExynosWdtCl1Base|0
   gTensorG2PkgTokenSpaceGuid.PcdExynosPmuBase|0
+  gPixel7aPkgTokenSpaceGuid.PcdEarlyDwc3QuiesceBase|0
+  gPixel7aPkgTokenSpaceGuid.PcdPowerKeyEnable|FALSE
 !if $(QEMU_FB) == TRUE
   gPixel7aPkgTokenSpaceGuid.PcdFrameBufferEnable|TRUE
   gPixel7aPkgTokenSpaceGuid.PcdFrameBufferBase|0x7E000000
@@ -378,6 +502,8 @@
 
   gEfiMdeModulePkgTokenSpaceGuid.PcdSmbiosVersion|0x0307
   gEfiMdeModulePkgTokenSpaceGuid.PcdSmbiosDocRev|0x0
+
+!include NetworkPkg/NetworkDynamicPcds.dsc.inc
 
 ################################################################################
 #
@@ -430,6 +556,20 @@
   #
   EmbeddedPkg/Drivers/FdtClientDxe/FdtClientDxe.inf
   Platform/Google/Pixel7aPkg/Drivers/Pixel7aPlatformDxe/Pixel7aPlatformDxe.inf
+
+  #
+  # DT or ACPI (user choice in Device Manager, default from PREFER_ACPI).
+  # DtPlatformDxe installs the DTB configuration table itself when DT is
+  # selected, or gEdkiiPlatformHasAcpiGuid, which releases AcpiTableDxe, when
+  # ACPI is selected.
+  #
+  EmbeddedPkg/Drivers/DtPlatformDxe/DtPlatformDxe.inf
+  MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf {
+    <LibraryClasses>
+      NULL|EmbeddedPkg/Library/PlatformHasAcpiLib/PlatformHasAcpiLib.inf
+  }
+  MdeModulePkg/Universal/Acpi/AcpiPlatformDxe/AcpiPlatformDxe.inf
+  Platform/Google/Pixel7aPkg/AcpiTables/AcpiTables.inf
   Platform/Google/Pixel7aPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
   Platform/Google/Pixel7aPkg/Drivers/VolumeKeyDxe/VolumeKeyDxe.inf
   MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
@@ -467,8 +607,23 @@
   MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
   MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
   FatPkg/EnhancedFatDxe/Fat.inf
-!if $(ENABLE_UFS) == TRUE
+!if $(ENABLE_UFS) == TRUE || $(ENABLE_USB_HOST) == TRUE
   MdeModulePkg/Bus/Pci/NonDiscoverablePciDeviceDxe/NonDiscoverablePciDeviceDxe.inf
+!endif
+!if $(ENABLE_USB_HOST) == TRUE
+  MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
+  MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+  MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
+  MdeModulePkg/Bus/Usb/UsbMouseAbsolutePointerDxe/UsbMouseAbsolutePointerDxe.inf
+  MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
+!if $(NETWORK_ENABLE) == TRUE
+  MdeModulePkg/Bus/Usb/UsbNetwork/NetworkCommon/NetworkCommon.inf
+  MdeModulePkg/Bus/Usb/UsbNetwork/UsbCdcEcm/UsbCdcEcm.inf
+  MdeModulePkg/Bus/Usb/UsbNetwork/UsbCdcNcm/UsbCdcNcm.inf
+  MdeModulePkg/Bus/Usb/UsbNetwork/UsbRndis/UsbRndis.inf
+!endif
+!endif
+!if $(ENABLE_UFS) == TRUE
   MdeModulePkg/Bus/Pci/UfsPciHcDxe/UfsPciHcDxe.inf
   MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruDxe.inf
   MdeModulePkg/Bus/Scsi/ScsiBusDxe/ScsiBusDxe.inf
@@ -523,4 +678,10 @@
 # Silicon (Google Tensor G2): may add [LibraryClasses] and [Components.AARCH64]
 #
 ################################################################################
+
+  #
+  # Network stack (guarded by NETWORK_ENABLE inside).
+  #
+!include NetworkPkg/NetworkComponents.dsc.inc
+
 !include Silicon/Google/TensorG2Pkg/TensorG2.dsc.inc

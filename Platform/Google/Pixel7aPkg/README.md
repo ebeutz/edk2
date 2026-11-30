@@ -29,7 +29,9 @@ table. From there it starts the UEFI Shell or an OS loader.
 | `Drivers/SimpleFbDxe/` | GOP on the boot framebuffer: a native linear mode plus a scaled Blt-only console mode. |
 | `Drivers/VolumeKeyDxe/` | Simple Text Input (Ex) from the volume keys, merged into ConIn. |
 | `Drivers/Pixel7aSmbiosDxe/` | SMBIOS types 0/1/2/3/4/7/16/17/19/32. |
-| `Drivers/Pixel7aPlatformDxe/` | Installs `gEdkiiPlatformHasDeviceTreeGuid`, so the DTB is installed as a configuration table. |
+| `Drivers/Pixel7aPlatformDxe/` | Installs EFI_RT_PROPERTIES_TABLE and persists UEFI variables to `\NvVars` on a FAT volume. |
+| `AcpiTables/`, `Library/DtbFromHobLoaderLib/` | ACPI tables and the DtPlatformDxe DTB loader (DT/ACPI selection); see `AcpiTables/INTEGRATION.md`. |
+| `Application/UsbMassStorageApp/` | USB mass-storage gadget exposing the UFS LUNs (`ENABLE_USB_DEVICE` builds). |
 | `Tools/build.sh` | Builds the firmware. |
 | `Tools/mkbootimg.sh` | Wraps the FD into an Android boot image (v4 or v2, legacy LZ4). |
 | `Tools/qemu/` | QEMU smoke-test runner and a generator for a test DTB with dense carveouts. |
@@ -49,7 +51,8 @@ Platform/Google/Pixel7aPkg/Tools/build.sh -b RELEASE         # RELEASE, hardware
 Platform/Google/Pixel7aPkg/Tools/build.sh -D QEMU_SIM=TRUE   # QEMU smoke test
 ```
 
-Output: `Build/Pixel7a/<TARGET>_GCC/FV/PIXEL7A.fd`, which is 4 MB.
+Output: `Build/Pixel7a/<TARGET>_GCC/FV/PIXEL7A.fd` (4 MB; QEMU_SIM builds go to
+`Build/Pixel7aQemu/` so they never overwrite the phone image).
 `build.sh` is a thin wrapper around:
 
 ```sh
@@ -66,7 +69,12 @@ Build defines (`-D NAME=VALUE`):
 | `QEMU_SIM` | `FALSE` / `TRUE` | Builds for `qemu-system-aarch64 -M virt,gic-version=3`: PL011 at 0x09000000, GICv3 at 0x08000000/0x080A0000, no framebuffer, no SoC MMIO (watchdog/GPIO/DECON PCDs set to 0). |
 | `QEMU_FB` | `FALSE` / `TRUE` | With `QEMU_SIM`: emulates the boot framebuffer in QEMU RAM at 0x7E000000 (1080x2400). |
 | `QEMU_KEYS` | `FALSE` / `TRUE` | With `QEMU_SIM`: points the volume-key GPIO registers at QEMU RAM (0x7F000044 / 0x7F0000E4) so that you can simulate key presses with the Shell `mm` command. |
-| `ENABLE_UFS` | `FALSE` / `TRUE` | Adds NonDiscoverablePciDeviceDxe, UfsPciHcDxe, UfsPassThruDxe, ScsiBus and ScsiDisk, plus the TensorG2Pkg UFS glue. Experimental. |
+| `ENABLE_UFS` | `TRUE` (default on hardware) / `FALSE` | Adds NonDiscoverablePciDeviceDxe, UfsPciHcDxe, UfsPassThruDxe (with the UFS HC platform protocol v4 quirks), ScsiBus and ScsiDisk, plus the TensorG2Pkg UFS glue. The glue only attaches when the bootloader left the UFS link up. Experimental. |
+| `ENABLE_USB_HOST` | `TRUE` (default on hardware) / `FALSE` | DWC3 in host mode: XhciDxe, UsbBusDxe, keyboard, mouse/touch, mass storage and USB Ethernet (CDC-ECM, CDC-NCM, RNDIS) class drivers, and UsbVbusDxe, which makes the phone source 5 V on the USB-C port (MAX77759 + external OTG boost) so bus-powered devices work through a plain OTG adapter. |
+| `ENABLE_USB_DEVICE` | `FALSE` (default) / `TRUE` | DWC3 in device mode (EFI_USBFN_IO_PROTOCOL) plus `UsbMassStorageApp`, which exposes the UFS LUNs to a PC as USB mass storage. Mutually exclusive with `ENABLE_USB_HOST` (which it turns off by default) and requires `ENABLE_UFS`. |
+| `NETWORK_ENABLE` | follows `ENABLE_USB_HOST` | NetworkPkg: IPv4/IPv6, PXE and HTTP(S) boot over USB Ethernet. TLS (HTTPS) needs an entropy source: RngDxe uses RNDR or SMCCC TRNG when present, otherwise HTTPS fails and plain HTTP still works. |
+| `PMIC_RTC` | `TRUE` (default on hardware) / `FALSE` | Real-time clock from the S2MPG12 PMIC through ACPM (`S2mpgRealTimeClockLib`); `FALSE` uses EmbeddedPkg's VirtualRealTimeClockLib. At OS runtime the PMIC is never touched: GetTime is served from the last reading plus the generic timer and SetTime is unsupported (advertised in EFI_RT_PROPERTIES_TABLE). |
+| `PREFER_ACPI` | `FALSE` (default) / `TRUE` | Default hardware description handed to the OS: the bootloader's device tree, or the ACPI tables in `AcpiTables/`. Changeable in *Device Manager → O/S Hardware Description Selection* (that choice is read before file systems appear, so it does not survive a reboot; use this define to make it stick). |
 
 ## Packaging and booting on the phone
 
@@ -229,9 +237,10 @@ the compressed FV. PrePi then publishes the following:
 
 ### Device tree handed to the OS
 
-`Pixel7aPlatformDxe` installs `gEdkiiPlatformHasDeviceTreeGuid`, and
-FdtClientDxe then installs the DTB copy as the `EFI_DTB_TABLE_GUID`
-configuration table. No ACPI is installed by this package. Before the DTB is
+EmbeddedPkg's DtPlatformDxe (with `DtbFromHobLoaderLib`) installs the DTB copy
+as the `EFI_DTB_TABLE_GUID` configuration table when *Device Tree* is
+selected (the default), or releases AcpiTableDxe/AcpiPlatformDxe to install
+the tables from `AcpiTables/` when *ACPI* is selected; never both. Before the DTB is
 published, PrePi deletes `linux,initrd-start`, `linux,initrd-end` and
 `kaslr-seed` from `/chosen`:
 
@@ -333,6 +342,32 @@ Other key sources, such as the PMIC power key, can be added to
 register PCD to 0 disables that key, and with no key the driver unloads.
 
 ## Other features
+
+**Persistent UEFI variables.** The phone has no UEFI-owned flash, so the
+variable store lives in memory (`PcdEmuVariableNvModeEnable`) and
+`Pixel7aPlatformDxe` mirrors it to a `\NvVars` file with OvmfPkg's
+NvVarsFileLib: the first FAT volume that already holds `\NvVars` is loaded
+and becomes the store; otherwise, when a boot option starts, the first FAT
+volume with an `\EFI` directory (internal media first, then USB) gets a new
+`\NvVars`. Every SetVariable() during boot services schedules a rewrite
+(debounced, 0.5 s) and ReadyToBoot flushes. Boot options, BootOrder,
+timeouts and similar settings therefore persist; settings that drivers read
+before file systems exist (the DT/ACPI choice) and changes an OS makes at
+runtime do not. To start fresh, delete `\NvVars`.
+
+**Early USB quiesce.** The bootloader's fastboot gadget is still running when
+we start, with its event buffer in memory that UEFI reuses; PrePi halts the
+DWC3 and detaches its event buffers right after the watchdogs
+(`PcdEarlyDwc3QuiesceBase`, TensorG2Pkg `Dwc3QuiesceLib`).
+
+**Power key.** VolumeKeyDxe also reads the PMIC power key through ACPM
+(`S2mpgPowerKeyLib`) and reports it as Enter (`PcdPowerKeyEnable`). Holding
+it for several seconds still triggers the PMIC's own hard reset.
+
+**EFI_RT_PROPERTIES_TABLE** (from `Pixel7aPlatformDxe`) tells the OS that
+SetTime, the wakeup timer calls and the capsule services are unavailable at
+runtime.
+
 
 * **MP**: ArmPsciMpServicesDxe, with CPUs taken from DT `/cpus` (on lynx,
   8 CPUs with MPIDR 0x000..0x700).

@@ -1,0 +1,25 @@
+## @file
+#  Early quiesce of a DWC3 USB controller left running by the bootloader.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = Dwc3QuiesceLib
+  FILE_GUID                      = AAFE0729-FA91-41AD-A2A9-117EF2CA3F94
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = Dwc3QuiesceLib
+
+[Sources]
+  Dwc3QuiesceLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+
+[LibraryClasses]
+  IoLib
+  TimerLib

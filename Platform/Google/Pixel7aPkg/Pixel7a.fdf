@@ -99,6 +99,10 @@ READ_LOCK_STATUS   = TRUE
   #
   INF EmbeddedPkg/Drivers/FdtClientDxe/FdtClientDxe.inf
   INF Platform/Google/Pixel7aPkg/Drivers/Pixel7aPlatformDxe/Pixel7aPlatformDxe.inf
+  INF EmbeddedPkg/Drivers/DtPlatformDxe/DtPlatformDxe.inf
+  INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
+  INF MdeModulePkg/Universal/Acpi/AcpiPlatformDxe/AcpiPlatformDxe.inf
+  INF RuleOverride = ACPITABLE Platform/Google/Pixel7aPkg/AcpiTables/AcpiTables.inf
   INF Platform/Google/Pixel7aPkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
   INF Platform/Google/Pixel7aPkg/Drivers/VolumeKeyDxe/VolumeKeyDxe.inf
   INF MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
@@ -121,8 +125,23 @@ READ_LOCK_STATUS   = TRUE
   INF MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
   INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
   INF FatPkg/EnhancedFatDxe/Fat.inf
-!if $(ENABLE_UFS) == TRUE
+!if $(ENABLE_UFS) == TRUE || $(ENABLE_USB_HOST) == TRUE
   INF MdeModulePkg/Bus/Pci/NonDiscoverablePciDeviceDxe/NonDiscoverablePciDeviceDxe.inf
+!endif
+!if $(ENABLE_USB_HOST) == TRUE
+  INF MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
+  INF MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+  INF MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
+  INF MdeModulePkg/Bus/Usb/UsbMouseAbsolutePointerDxe/UsbMouseAbsolutePointerDxe.inf
+  INF MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
+!if $(NETWORK_ENABLE) == TRUE
+  INF MdeModulePkg/Bus/Usb/UsbNetwork/NetworkCommon/NetworkCommon.inf
+  INF MdeModulePkg/Bus/Usb/UsbNetwork/UsbCdcEcm/UsbCdcEcm.inf
+  INF MdeModulePkg/Bus/Usb/UsbNetwork/UsbCdcNcm/UsbCdcNcm.inf
+  INF MdeModulePkg/Bus/Usb/UsbNetwork/UsbRndis/UsbRndis.inf
+!endif
+!endif
+!if $(ENABLE_UFS) == TRUE
   INF MdeModulePkg/Bus/Pci/UfsPciHcDxe/UfsPciHcDxe.inf
   INF MdeModulePkg/Bus/Ufs/UfsPassThruDxe/UfsPassThruDxe.inf
   INF MdeModulePkg/Bus/Scsi/ScsiBusDxe/ScsiBusDxe.inf
@@ -150,6 +169,7 @@ READ_LOCK_STATUS   = TRUE
   #
   # Silicon (Google Tensor G2) DXE drivers
   #
+!include NetworkPkg/Network.fdf.inc
 !include Silicon/Google/TensorG2Pkg/TensorG2.fdf.inc
 
 [FV.FVMAIN_COMPACT]

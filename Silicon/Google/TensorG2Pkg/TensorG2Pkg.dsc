@@ -73,6 +73,7 @@
   #
   Silicon/Google/TensorG2Pkg/Library/ExynosUartSerialPortLib/ExynosUartSerialPortLib.inf
   Silicon/Google/TensorG2Pkg/Library/ExynosWdtLib/ExynosWdtLib.inf
+  Silicon/Google/TensorG2Pkg/Library/Dwc3QuiesceLib/Dwc3QuiesceLib.inf
 
   #
   # ACPM (APM firmware IPC) PMIC access, S2MPG12 power key and RTC. The RTC

@@ -8,6 +8,7 @@
 #        Tools/build.sh -D DEBUG_OUTPUT=UART
 #
 # Output: Build/Pixel7a/<TARGET>_GCC/FV/PIXEL7A.fd
+#         (Build/Pixel7aQemu/... with -D QEMU_SIM=TRUE)
 #
 # Copyright (c) 2026, The EDK II contributors. All rights reserved.
 # SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -43,4 +44,8 @@ build -a AARCH64 -t GCC -b "${TARGET}" \
   -p Platform/Google/Pixel7aPkg/Pixel7a.dsc \
   -n "$(nproc)" "${ARGS[@]+"${ARGS[@]}"}"
 
-echo "FD: ${WORKSPACE_DIR}/Build/Pixel7a/${TARGET}_GCC/FV/PIXEL7A.fd"
+OUT=Pixel7a
+for A in "${ARGS[@]+"${ARGS[@]}"}"; do
+  [ "${A}" = "QEMU_SIM=TRUE" ] && OUT=Pixel7aQemu
+done
+echo "FD: ${WORKSPACE_DIR}/Build/${OUT}/${TARGET}_GCC/FV/PIXEL7A.fd"
