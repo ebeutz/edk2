@@ -1,0 +1,54 @@
+## @file
+#  SMBIOS tables for the Google Pixel 7a (types 0, 1, 2, 3, 4, 7, 16, 17,
+#  19 and 32). Memory sizes come from the /memory nodes of the DTB that PrePi
+#  handed over (gFdtHobGuid); cache geometry from the boot CPU's CLIDR/CCSIDR.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = Pixel7aSmbiosDxe
+  FILE_GUID                      = EFF37396-9F64-49C4-B3B8-6FAE1CA947B1
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = Pixel7aSmbiosDxeInitialize
+
+[Sources]
+  Pixel7aSmbiosDxe.c
+
+[Packages]
+  EmbeddedPkg/EmbeddedPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  ArmPkg/ArmPkg.dec
+  Platform/Google/Pixel7aPkg/Pixel7aPkg.dec
+
+[LibraryClasses]
+  ArmLib
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  FdtLib
+  HobLib
+  MemoryAllocationLib
+  PcdLib
+  PrintLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiSmbiosProtocolGuid                   ## CONSUMES
+
+[Guids]
+  gFdtHobGuid                              ## CONSUMES ## HOB
+
+[FixedPcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVendor
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString
+  gArmTokenSpaceGuid.PcdFdSize
+
+[Depex]
+  gEfiSmbiosProtocolGuid

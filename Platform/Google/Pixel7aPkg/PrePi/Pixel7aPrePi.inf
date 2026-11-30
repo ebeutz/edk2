@@ -1,0 +1,105 @@
+## @file
+#  Relocatable PrePi for the Google Pixel 7a, entered like an arm64 Linux
+#  Image (DTB in x0) by the Android boot loader or by QEMU -kernel.
+#
+#  Copyright (c) 2011-2023, Arm Limited. All rights reserved.<BR>
+#  Copyright (c) 2015, Linaro Ltd. All rights reserved.<BR>
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.<BR>
+#
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = Pixel7aPrePi
+  FILE_GUID                      = 6E4715FB-2E52-41BA-AC37-CBF7A43053E3
+  MODULE_TYPE                    = SEC
+  VALID_ARCHITECTURES            = AARCH64
+  VERSION_STRING                 = 1.0
+
+[Sources]
+  MemoryInit.c
+  MemoryLayout.c
+  PrePi.c
+  PrePi.h
+
+[Sources.AARCH64]
+  AArch64/ModuleEntryPoint.S
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  ArmPlatformPkg/ArmPlatformPkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  Platform/Google/Pixel7aPkg/Pixel7aPkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+  UefiCpuPkg/UefiCpuPkg.dec
+
+[LibraryClasses]
+  ArmLib
+  ArmMmuLib
+  BaseLib
+  BaseMemoryLib
+  CacheMaintenanceLib
+  DebugLib
+  ExtractGuidedSectionLib
+  ExynosWdtLib
+  FdtLib
+  HobLib
+  IoLib
+  MemoryAllocationLib
+  PeCoffLib
+  PerformanceLib
+  PrePiHobListPointerLib
+  PrePiLib
+  PrintLib
+  SerialPortLib
+  StackCheckLib
+  TimerLib
+
+[Guids]
+  gArmMpCoreInfoGuid                       ## PRODUCES ## HOB
+  gFdtHobGuid                              ## PRODUCES ## HOB
+  gPixel7aFrameBufferInfoHobGuid           ## PRODUCES ## HOB
+
+[FeaturePcd]
+  gEmbeddedTokenSpaceGuid.PcdPrePiProduceMemoryTypeInformationHob
+
+[FixedPcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdFirmwareVersionString
+
+  gArmTokenSpaceGuid.PcdFdSize
+  gArmTokenSpaceGuid.PcdFvSize
+
+  gArmPlatformTokenSpaceGuid.PcdCPUCorePrimaryStackSize
+  gArmPlatformTokenSpaceGuid.PcdSystemMemoryUefiRegionSize
+
+  gEmbeddedTokenSpaceGuid.PcdPrePiCpuIoSize
+
+  gEmbeddedTokenSpaceGuid.PcdMemoryTypeEfiACPIReclaimMemory
+  gEmbeddedTokenSpaceGuid.PcdMemoryTypeEfiACPIMemoryNVS
+  gEmbeddedTokenSpaceGuid.PcdMemoryTypeEfiReservedMemoryType
+  gEmbeddedTokenSpaceGuid.PcdMemoryTypeEfiRuntimeServicesData
+  gEmbeddedTokenSpaceGuid.PcdMemoryTypeEfiRuntimeServicesCode
+  gEmbeddedTokenSpaceGuid.PcdMemoryTypeEfiBootServicesCode
+  gEmbeddedTokenSpaceGuid.PcdMemoryTypeEfiBootServicesData
+  gEmbeddedTokenSpaceGuid.PcdMemoryTypeEfiLoaderCode
+  gEmbeddedTokenSpaceGuid.PcdMemoryTypeEfiLoaderData
+
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferEnable
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferPreferDt
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferBase
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferWidth
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferHeight
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferPixelsPerScanLine
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferPixelFormat
+  gPixel7aPkgTokenSpaceGuid.PcdPeripheralWindowBase
+  gPixel7aPkgTokenSpaceGuid.PcdPeripheralWindowSize
+  gPixel7aPkgTokenSpaceGuid.PcdUefiRegionMaxAddress
+  gPixel7aPkgTokenSpaceGuid.PcdReusableAsBootServicesData
+
+[Pcd]
+  gArmTokenSpaceGuid.PcdFdBaseAddress
+  gArmTokenSpaceGuid.PcdFvBaseAddress

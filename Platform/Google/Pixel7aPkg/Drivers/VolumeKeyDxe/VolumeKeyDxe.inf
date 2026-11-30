@@ -1,0 +1,59 @@
+## @file
+#  Console input from the Pixel 7a volume keys (and, later, the power key):
+#  Simple Text Input (Ex) protocols for driving the boot menu and the Shell
+#  on the phone.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = VolumeKeyDxe
+  FILE_GUID                      = 21D3B633-BD6D-47F3-91D2-56D2843A1A33
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = VolumeKeyDxeInitialize
+
+[Sources]
+  VolumeKeyDxe.c
+
+[Packages]
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  Platform/Google/Pixel7aPkg/Pixel7aPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  IoLib
+  MemoryAllocationLib
+  PcdLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+  UefiRuntimeServicesTableLib
+
+[Protocols]
+  gEfiSimpleTextInProtocolGuid             ## PRODUCES
+  gEfiSimpleTextInputExProtocolGuid        ## PRODUCES
+  gEfiDevicePathProtocolGuid               ## PRODUCES
+
+[Guids]
+  gEfiEndOfDxeEventGroupGuid               ## CONSUMES ## Event
+  gEfiGlobalVariableGuid                   ## SOMETIMES_PRODUCES ## Variable:L"ConIn"
+  gPixel7aVolumeKeyDevicePathGuid          ## PRODUCES ## GUID
+
+[FixedPcd]
+  gPixel7aPkgTokenSpaceGuid.PcdVolumeUpGpioDataReg
+  gPixel7aPkgTokenSpaceGuid.PcdVolumeUpGpioBit
+  gPixel7aPkgTokenSpaceGuid.PcdVolumeDownGpioDataReg
+  gPixel7aPkgTokenSpaceGuid.PcdVolumeDownGpioBit
+  gPixel7aPkgTokenSpaceGuid.PcdVolumeKeyLongPressMs
+
+[Depex]
+  TRUE

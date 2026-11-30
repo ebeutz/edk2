@@ -1,0 +1,22 @@
+## @file
+#  FrameBufferFlushLib for framebuffers that need no explicit flush.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = FrameBufferFlushLibNull
+  FILE_GUID                      = 8E83F9F2-F57C-4B32-BEA8-33A589FC210E
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = FrameBufferFlushLib
+
+[Sources]
+  FrameBufferFlushLibNull.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Platform/Google/Pixel7aPkg/Pixel7aPkg.dec

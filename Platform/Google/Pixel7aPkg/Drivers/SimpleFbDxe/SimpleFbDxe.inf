@@ -1,0 +1,63 @@
+## @file
+#  Graphics Output Protocol for the framebuffer left initialized by the boot
+#  loader (single fixed mode).
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = SimpleFbDxe
+  FILE_GUID                      = CA694758-7114-44AA-B702-0540F8AD9ACD
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = SimpleFbDxeInitialize
+
+[Sources]
+  SimpleFbDxe.c
+
+[Packages]
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+  Platform/Google/Pixel7aPkg/Pixel7aPkg.dec
+
+[LibraryClasses]
+  BaseMemoryLib
+  DebugLib
+  FrameBufferBltLib
+  FrameBufferFlushLib
+  HobLib
+  MemoryAllocationLib
+  PcdLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEfiGraphicsOutputProtocolGuid           ## PRODUCES
+  gEfiDevicePathProtocolGuid               ## PRODUCES
+
+[Guids]
+  gPixel7aFrameBufferInfoHobGuid           ## SOMETIMES_CONSUMES ## HOB
+  gPixel7aSimpleFbDevicePathGuid           ## PRODUCES ## GUID
+  gEfiEventExitBootServicesGuid            ## CONSUMES ## Event
+
+[FixedPcd]
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferEnable
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferBase
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferWidth
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferHeight
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferPixelsPerScanLine
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferPixelFormat
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferRefreshHz
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferGopVirtualWidth
+
+[Pcd]
+  gEfiMdeModulePkgTokenSpaceGuid.PcdVideoHorizontalResolution        ## SOMETIMES_PRODUCES
+  gEfiMdeModulePkgTokenSpaceGuid.PcdVideoVerticalResolution          ## SOMETIMES_PRODUCES
+  gEfiMdeModulePkgTokenSpaceGuid.PcdSetupVideoHorizontalResolution   ## SOMETIMES_PRODUCES
+  gEfiMdeModulePkgTokenSpaceGuid.PcdSetupVideoVerticalResolution     ## SOMETIMES_PRODUCES
+
+[Depex]
+  TRUE

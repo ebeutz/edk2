@@ -1,0 +1,125 @@
+## @file
+#  Google Pixel 7a ("lynx", Tensor G2 / gs201) platform package.
+#
+#  All board-specific addresses are PCDs so they can be retuned from the
+#  platform DSC (or with --pcd on the build command line) without touching
+#  code. Values marked "provisional" have not been verified on a Pixel 7a.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  DEC_SPECIFICATION              = 0x00010005
+  PACKAGE_NAME                   = Pixel7aPkg
+  PACKAGE_GUID                   = 1782CA97-717E-4231-B1E9-96B8FA5655B8
+  PACKAGE_VERSION                = 0.1
+
+[Includes]
+  Include
+
+[LibraryClasses]
+  ##  @libraryclass  Makes CPU writes to the boot framebuffer visible on a
+  #                  command-mode (self-refresh) DSI panel.
+  FrameBufferFlushLib|Include/Library/FrameBufferFlushLib.h
+
+[Guids]
+  gPixel7aPkgTokenSpaceGuid       = { 0x9338caad, 0xf0cd, 0x4eb7, { 0x88, 0x8f, 0x10, 0xb9, 0xfa, 0x35, 0x0c, 0x73 } }
+
+  ## GUID HOB produced by PrePi: PIXEL7A_FRAMEBUFFER_INFO (Include/Guid/Pixel7aFrameBuffer.h)
+  gPixel7aFrameBufferInfoHobGuid  = { 0x93b30852, 0x54bc, 0x4007, { 0xb5, 0x4a, 0xb5, 0x58, 0xca, 0x55, 0x0e, 0xfa } }
+
+  ## Vendor device path node GUID used for the SimpleFbDxe GOP handle.
+  gPixel7aSimpleFbDevicePathGuid  = { 0xdee7a698, 0x11fe, 0x40c6, { 0xad, 0x36, 0x03, 0xe2, 0x4b, 0x52, 0x80, 0x38 } }
+
+  ## Vendor device path node GUID used for the VolumeKeyDxe console input handle.
+  gPixel7aVolumeKeyDevicePathGuid = { 0x32c15dc6, 0xe0ac, 0x4fb0, { 0xba, 0x60, 0x5a, 0x78, 0x3b, 0x90, 0x2a, 0xfb } }
+
+[PcdsFixedAtBuild, PcdsPatchableInModule]
+  #
+  # Boot framebuffer left lit by ABL. Confirmed on Pixel 7 (same SoC and ABL
+  # family): 0xFAC00000, 1080x2400, packed (stride 1080 pixels), XRGB8888
+  # (byte 0 = blue). It is NOT described in the ABL /reserved-memory, so
+  # PrePi reserves and maps it itself. A DT "simple-framebuffer" node, if one
+  # exists, overrides these values when PcdFrameBufferPreferDt is TRUE.
+  #
+  ## Use the framebuffer at all (FALSE for headless QEMU smoke tests).
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferEnable|TRUE|BOOLEAN|0x00000001
+  ## Prefer a DT simple-framebuffer node over the PCD defaults below.
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferPreferDt|TRUE|BOOLEAN|0x00000002
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferBase|0xFAC00000|UINT64|0x00000003
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferWidth|1080|UINT32|0x00000004
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferHeight|2400|UINT32|0x00000005
+  ## Pixels (not bytes) per scan line.
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferPixelsPerScanLine|1080|UINT32|0x00000006
+  ## EFI_GRAPHICS_PIXEL_FORMAT: 0 = PixelRedGreenBlueReserved8BitPerColor,
+  #  1 = PixelBlueGreenRedReserved8BitPerColor (a8r8g8b8, BGRX in memory).
+  #  Only 32 bpp formats are supported.
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferPixelFormat|1|UINT32|0x00000007
+
+  #
+  # FrameBufferSerialPortLib (debug text console drawn on the framebuffer).
+  #
+  ## Integer glyph scale factor (glyphs are 8x19; 2 => 16x38 pixels).
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferConsoleScale|2|UINT32|0x00000010
+  ## Foreground / background colour as 0x00RRGGBB.
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferConsoleFgColor|0x00E0E0E0|UINT32|0x00000011
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferConsoleBgColor|0x00000000|UINT32|0x00000012
+  ## Stop drawing debug text once SimpleFbDxe has handed the screen to the
+  #  GOP (GraphicsConsole would otherwise be overdrawn by DEBUG output).
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferConsoleYieldToGop|TRUE|BOOLEAN|0x00000013
+  ## The serial console arms the display refresh on its first write. If
+  #  non-zero, it re-arms it at most every this many milliseconds (fallback in
+  #  case the hardware trigger does not stay armed; each re-arm may wait for
+  #  a panel frame). 0 = arm once.
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferConsoleFlushIntervalMs|0|UINT32|0x00000014
+
+  #
+  # Display controller "flush" (DSI command-mode panel). ABL leaves DECON0
+  # with its hardware (TE) trigger masked (TRIG_CON.HW_TRIG_MASK_DECON), so
+  # CPU writes to the framebuffer are not scanned out. FrameBufferFlushLib
+  # requests a global shadow update and unmasks the hardware trigger; DECON
+  # then refreshes the panel from the framebuffer on every TE pulse until
+  # someone masks it again (Linux masks it after each frame, we never do).
+  # 0 = no flush needed (QEMU).
+  #
+  gPixel7aPkgTokenSpaceGuid.PcdDeconBase|0x1C240000|UINT64|0x00000020
+  ## Bounded wait for the DECON shadow-update bit to clear, in microseconds.
+  gPixel7aPkgTokenSpaceGuid.PcdDeconFlushTimeoutUs|50000|UINT32|0x00000021
+  ## SimpleFbDxe periodic re-arm rate in Hz, a fallback in case the hardware
+  #  trigger does not stay armed (0 = arm at start, after Blt() and at
+  #  ExitBootServices() only).
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferRefreshHz|0|UINT32|0x00000022
+  ## SimpleFbDxe: width of an additional, scaled-up Blt-only GOP mode (same
+  #  aspect ratio as the panel) used by the firmware console so that text is
+  #  readable on the phone. 0 = only the native mode. The native linear mode
+  #  stays available for OS loaders.
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferGopVirtualWidth|720|UINT32|0x00000023
+
+  #
+  # Memory map.
+  #
+  ## Physical window mapped as Device-nGnRE (peripheral MMIO). Parts that
+  #  overlap DRAM, no-map carveouts or the framebuffer are carved out.
+  gPixel7aPkgTokenSpaceGuid.PcdPeripheralWindowBase|0x00000000|UINT64|0x00000030
+  gPixel7aPkgTokenSpaceGuid.PcdPeripheralWindowSize|0x80000000|UINT64|0x00000031
+  ## The UEFI permanent region (PcdSystemMemoryUefiRegionSize) is placed in
+  #  the highest free DRAM range ending at or below this address.
+  gPixel7aPkgTokenSpaceGuid.PcdUefiRegionMaxAddress|0x100000000|UINT64|0x00000032
+  ## Treat reserved-memory nodes carrying the "reusable" property (CMA pools)
+  #  as EfiBootServicesData (usable by the OS, which re-applies its own DT
+  #  reservation) instead of EfiReservedMemoryType.
+  gPixel7aPkgTokenSpaceGuid.PcdReusableAsBootServicesData|TRUE|BOOLEAN|0x00000033
+
+  #
+  # Volume keys (VolumeKeyDxe): GPIO data register address and bit, active low.
+  # gs201: vol-up = gpa8-5 (FAR_ALIVE), vol-down = gpa10-1 (ALIVE).
+  # 0 disables a key.
+  #
+  gPixel7aPkgTokenSpaceGuid.PcdVolumeUpGpioDataReg|0x180E0044|UINT64|0x00000040
+  gPixel7aPkgTokenSpaceGuid.PcdVolumeUpGpioBit|5|UINT8|0x00000041
+  gPixel7aPkgTokenSpaceGuid.PcdVolumeDownGpioDataReg|0x180D00E4|UINT64|0x00000042
+  gPixel7aPkgTokenSpaceGuid.PcdVolumeDownGpioBit|1|UINT8|0x00000043
+  ## Holding a single key at least this long (ms) produces Enter.
+  gPixel7aPkgTokenSpaceGuid.PcdVolumeKeyLongPressMs|800|UINT32|0x00000044

@@ -1,0 +1,36 @@
+## @file
+#  Pixel 7a platform DXE driver: declares that the platform describes its
+#  hardware to the OS with a device tree (no ACPI), so that FdtClientDxe
+#  installs the (boot loader provided) DTB as the EFI DT configuration table.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = Pixel7aPlatformDxe
+  FILE_GUID                      = 1379A773-F552-44BD-A6C8-197D8DC5F040
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = Pixel7aPlatformDxeInitialize
+
+[Sources]
+  Pixel7aPlatformDxe.c
+
+[Packages]
+  EmbeddedPkg/EmbeddedPkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  DebugLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gEdkiiPlatformHasDeviceTreeGuid          ## PRODUCES ## PROTOCOL
+
+[Depex]
+  TRUE

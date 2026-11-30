@@ -1,0 +1,52 @@
+## @file
+#  SerialPortLib instance that renders text onto a linear framebuffer.
+#
+#  Usable in every phase: pre-MMU in PrePi (geometry from PCDs), and in DXE
+#  where the geometry and a shared cursor come from the
+#  gPixel7aFrameBufferInfoHobGuid HOB produced by PrePi.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = FrameBufferSerialPortLib
+  FILE_GUID                      = F3BD23CC-ECA9-46C1-B34E-4953ED57B435
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = SerialPortLib
+
+[Sources]
+  FrameBufferSerialPortLib.c
+  FrameBufferSerialPortLib.h
+  Font8x19.c
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  MdePkg/MdePkg.dec
+  Platform/Google/Pixel7aPkg/Pixel7aPkg.dec
+
+[LibraryClasses]
+  ArmGenericTimerCounterLib
+  BaseLib
+  FrameBufferFlushLib
+  HobLib
+  PcdLib
+
+[Guids]
+  gPixel7aFrameBufferInfoHobGuid           ## SOMETIMES_CONSUMES ## HOB
+
+[Pcd]
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferEnable
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferBase
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferWidth
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferHeight
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferPixelsPerScanLine
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferPixelFormat
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferConsoleScale
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferConsoleFgColor
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferConsoleBgColor
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferConsoleYieldToGop
+  gPixel7aPkgTokenSpaceGuid.PcdFrameBufferConsoleFlushIntervalMs
