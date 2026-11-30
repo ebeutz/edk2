@@ -1,0 +1,46 @@
+## @file
+#  Pixel 7a (lynx, Google Tensor G2) USB-C VBUS source (OTG) driver.
+#  Drives the MAX77759 TCPC/charger and the external OTG boost over hsi2c_13
+#  and produces TENSOR_G2_USB_VBUS_PROTOCOL.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = UsbVbusDxe
+  FILE_GUID                      = 2B036BE6-C9E7-4EA8-BCC2-186EC5691636
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = UsbVbusDxeInitialize
+
+[Sources]
+  Max77759.h
+  UsbVbusDxe.c
+  UsbVbusDxe.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  ExynosHsI2cLib
+  IoLib
+  MemoryAllocationLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gEfiEventExitBootServicesGuid                 ## CONSUMES ## Event
+
+[Protocols]
+  gTensorG2UsbVbusProtocolGuid                  ## PRODUCES
+
+[Depex]
+  TRUE

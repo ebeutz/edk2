@@ -13,6 +13,9 @@
 
 [LibraryClasses.common]
   ExynosWdtLib|Silicon/Google/TensorG2Pkg/Library/ExynosWdtLib/ExynosWdtLib.inf
+  ExynosHsI2cLib|Silicon/Google/TensorG2Pkg/Library/ExynosHsI2cLib/ExynosHsI2cLib.inf
+  ExynosAcpmLib|Silicon/Google/TensorG2Pkg/Library/ExynosAcpmLib/ExynosAcpmLib.inf
+  S2mpgPowerKeyLib|Silicon/Google/TensorG2Pkg/Library/S2mpgPowerKeyLib/S2mpgPowerKeyLib.inf
 
 !if $(ENABLE_UFS) == TRUE
 [PcdsFeatureFlag]
@@ -52,6 +55,11 @@
     <LibraryClasses>
       NonDiscoverableDeviceRegistrationLib|MdeModulePkg/Library/NonDiscoverableDeviceRegistrationLib/NonDiscoverableDeviceRegistrationLib.inf
   }
+  #
+  # EXPERIMENTAL: sources 5 V VBUS on the USB-C port (MAX77759 TCPC + the
+  # external OTG boost) over HSI2C so bus-powered devices work in host mode.
+  #
+  Silicon/Google/TensorG2Pkg/Drivers/UsbVbusDxe/UsbVbusDxe.inf
 !endif
 
 !if $(ENABLE_USB_DEVICE) == TRUE

@@ -17,6 +17,7 @@
 
 !if $(ENABLE_USB_HOST) == TRUE
   INF Silicon/Google/TensorG2Pkg/Drivers/TensorG2UsbDxe/TensorG2UsbDxe.inf
+  INF Silicon/Google/TensorG2Pkg/Drivers/UsbVbusDxe/UsbVbusDxe.inf
 !endif
 
 !if $(ENABLE_USB_DEVICE) == TRUE

@@ -23,6 +23,10 @@
   # The standalone build always covers the (experimental) UFS modules.
   #
   DEFINE ENABLE_UFS              = TRUE
+  # USB drivers are listed directly in [Components] below (both modes, for
+  # CI); the include file must not add them a second time.
+  DEFINE ENABLE_USB_HOST         = FALSE
+  DEFINE ENABLE_USB_DEVICE       = FALSE
 
 !include MdePkg/MdeLibs.dsc.inc
 
@@ -43,6 +47,16 @@
 
   SerialPortLib|Silicon/Google/TensorG2Pkg/Library/ExynosUartSerialPortLib/ExynosUartSerialPortLib.inf
 
+  # ACPM PMIC access (ExynosAcpmLib and its users).
+  ArmGenericTimerCounterLib|ArmPkg/Library/ArmGenericTimerVirtCounterLib/ArmGenericTimerVirtCounterLib.inf
+  ArmLib|MdePkg/Library/ArmLib/ArmBaseLib.inf
+  ExynosAcpmLib|Silicon/Google/TensorG2Pkg/Library/ExynosAcpmLib/ExynosAcpmLib.inf
+  ExynosHsI2cLib|Silicon/Google/TensorG2Pkg/Library/ExynosHsI2cLib/ExynosHsI2cLib.inf
+  S2mpgPowerKeyLib|Silicon/Google/TensorG2Pkg/Library/S2mpgPowerKeyLib/S2mpgPowerKeyLib.inf
+  TimeBaseLib|EmbeddedPkg/Library/TimeBaseLib/TimeBaseLib.inf
+  TimerLib|ArmPkg/Library/ArmArchTimerLib/ArmArchTimerLib.inf
+  UefiRuntimeLib|MdePkg/Library/UefiRuntimeLib/UefiRuntimeLib.inf
+
 !include Silicon/Google/TensorG2Pkg/TensorG2.dsc.inc
 
 [PcdsFixedAtBuild]
@@ -59,3 +73,40 @@
   #
   Silicon/Google/TensorG2Pkg/Library/ExynosUartSerialPortLib/ExynosUartSerialPortLib.inf
   Silicon/Google/TensorG2Pkg/Library/ExynosWdtLib/ExynosWdtLib.inf
+
+  #
+  # ACPM (APM firmware IPC) PMIC access, S2MPG12 power key and RTC. The RTC
+  # library is checked by linking it into the generic RTC runtime driver.
+  #
+  Silicon/Google/TensorG2Pkg/Library/ExynosAcpmLib/ExynosAcpmLib.inf
+  Silicon/Google/TensorG2Pkg/Library/S2mpgPowerKeyLib/S2mpgPowerKeyLib.inf
+  EmbeddedPkg/RealTimeClockRuntimeDxe/RealTimeClockRuntimeDxe.inf {
+    <LibraryClasses>
+      RealTimeClockLib|Silicon/Google/TensorG2Pkg/Library/S2mpgRealTimeClockLib/S2mpgRealTimeClockLib.inf
+  }
+
+  #
+  # EXPERIMENTAL USB host bring-up (platforms include it under
+  # ENABLE_USB_HOST; always built here for CI).
+  #
+  Silicon/Google/TensorG2Pkg/Drivers/TensorG2UsbDxe/TensorG2UsbDxe.inf {
+    <LibraryClasses>
+      NonDiscoverableDeviceRegistrationLib|MdeModulePkg/Library/NonDiscoverableDeviceRegistrationLib/NonDiscoverableDeviceRegistrationLib.inf
+  }
+
+  #
+  # EXPERIMENTAL DWC3 device mode (USB_DEVICE_PROTOCOL for fastboot);
+  # mutually exclusive with TensorG2UsbDxe in a platform build.
+  #
+  Silicon/Google/TensorG2Pkg/Drivers/Dwc3UsbDeviceDxe/Dwc3UsbDeviceDxe.inf {
+    <LibraryClasses>
+      DmaLib|EmbeddedPkg/Library/NonCoherentDmaLib/NonCoherentDmaLib.inf
+      DxeServicesTableLib|MdePkg/Library/DxeServicesTableLib/DxeServicesTableLib.inf
+  }
+
+  #
+  # EXPERIMENTAL USB-C VBUS source (OTG) for Pixel 7a: HSI2C master library
+  # and the MAX77759 TCPC/charger + external boost driver.
+  #
+  Silicon/Google/TensorG2Pkg/Library/ExynosHsI2cLib/ExynosHsI2cLib.inf
+  Silicon/Google/TensorG2Pkg/Drivers/UsbVbusDxe/UsbVbusDxe.inf

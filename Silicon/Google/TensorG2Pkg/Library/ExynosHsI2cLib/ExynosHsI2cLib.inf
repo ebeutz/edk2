@@ -1,0 +1,30 @@
+## @file
+#  Polling I2C master library for the Samsung/Exynos HSI2C controller
+#  (USI v2) of Google Tensor G2 (gs201). BASE library, no global state.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = ExynosHsI2cLib
+  FILE_GUID                      = 0B869067-27CD-4A11-B694-6005F5A68953
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = ExynosHsI2cLib
+
+[Sources]
+  ExynosHsI2cLib.c
+  ExynosHsI2cRegs.h
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  IoLib
+  TimerLib
