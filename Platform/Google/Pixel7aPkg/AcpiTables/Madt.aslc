@@ -1,0 +1,112 @@
+/** @file
+  Multiple APIC Description Table (MADT), ACPI 6.4 (revision 5).
+
+  8 GICC entries (one per core, 80-byte ACPI 6.3/6.4 layout), one GICv3
+  distributor and one GICR discovery range covering the 8 redistributors.
+
+  GICC.GICRBaseAddress is 0 because a GICR structure describes the
+  redistributors (ACPI 6.4, 5.2.12.14: "If all of the GIC Redistributors are
+  in the always-on power domain, GICR structures should be used ... and this
+  field must be set to 0"). The gs201 redistributors live in the GIC (GIC-600
+  class, outside the CPU power domains), so a GICR range is appropriate.
+
+  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+#include "Pixel7aAcpi.h"
+
+#pragma pack(1)
+typedef struct {
+  EFI_ACPI_6_4_MULTIPLE_APIC_DESCRIPTION_TABLE_HEADER    Header;
+  EFI_ACPI_6_4_GIC_STRUCTURE                             Gicc[PIXEL7A_CPU_COUNT];
+  EFI_ACPI_6_4_GIC_DISTRIBUTOR_STRUCTURE                 Gicd;
+  EFI_ACPI_6_4_GICR_STRUCTURE                            Gicr;
+} PIXEL7A_MADT;
+#pragma pack()
+
+//
+// GICC flags: enabled; PMU interrupt level triggered (DT: level high);
+// VGIC maintenance interrupt level triggered (DT: level high).
+//
+#define GICC_FLAGS  EFI_ACPI_6_4_GIC_ENABLED
+
+/**
+  GICC structure initializer.
+
+  CPUInterfaceNumber is 0: GICv3 without a GICv2 compatible memory mapped
+  CPU interface (ACPI 6.4: "If it is not supported by the implementation,
+  then this field must be zero"). PhysicalBaseAddress, GICV and GICH are 0
+  for the same reason. ParkingProtocolVersion 0 = PSCI is used instead.
+  SpeOverflowInterrupt 0: SPE is not described (A55 has none; the A78/X1
+  SPE PPI is not in the gs201 DT).
+**/
+#define GICC_ENTRY(Core, EfficiencyClass)  {                                 \
+    EFI_ACPI_6_4_GIC,                         /* Type                     */ \
+    sizeof (EFI_ACPI_6_4_GIC_STRUCTURE),      /* Length                   */ \
+    EFI_ACPI_RESERVED_WORD,                   /* Reserved                 */ \
+    0,                                        /* CPUInterfaceNumber       */ \
+    (Core),                                   /* AcpiProcessorUid         */ \
+    GICC_FLAGS,                               /* Flags                    */ \
+    0,                                        /* ParkingProtocolVersion   */ \
+    PIXEL7A_PMU_GSIV,                         /* PerformanceInterruptGsiv */ \
+    0,                                        /* ParkedAddress            */ \
+    0,                                        /* PhysicalBaseAddress      */ \
+    0,                                        /* GICV                     */ \
+    0,                                        /* GICH                     */ \
+    PIXEL7A_VGIC_MAINT_GSIV,                  /* VGICMaintenanceInterrupt */ \
+    0,                                        /* GICRBaseAddress          */ \
+    PIXEL7A_CPU_MPIDR (Core),                 /* MPIDR                    */ \
+    (EfficiencyClass),                        /* PowerEfficiencyClass     */ \
+    EFI_ACPI_RESERVED_BYTE,                   /* Reserved2                */ \
+    0                                         /* SpeOverflowInterrupt     */ \
+  }
+
+STATIC PIXEL7A_MADT  Madt = {
+  {
+    PIXEL7A_ACPI_HEADER (
+      EFI_ACPI_6_4_MULTIPLE_APIC_DESCRIPTION_TABLE_SIGNATURE,
+      PIXEL7A_MADT,
+      EFI_ACPI_6_4_MULTIPLE_APIC_DESCRIPTION_TABLE_REVISION
+      ),
+    0,                                        // LocalApicAddress (unused on Arm)
+    0                                         // Flags (no PC-AT 8259)
+  },
+  {
+    GICC_ENTRY (0, PIXEL7A_EFFICIENCY_A55),   // cpu0 Cortex-A55
+    GICC_ENTRY (1, PIXEL7A_EFFICIENCY_A55),   // cpu1 Cortex-A55
+    GICC_ENTRY (2, PIXEL7A_EFFICIENCY_A55),   // cpu2 Cortex-A55
+    GICC_ENTRY (3, PIXEL7A_EFFICIENCY_A55),   // cpu3 Cortex-A55
+    GICC_ENTRY (4, PIXEL7A_EFFICIENCY_A78),   // cpu4 Cortex-A78
+    GICC_ENTRY (5, PIXEL7A_EFFICIENCY_A78),   // cpu5 Cortex-A78
+    GICC_ENTRY (6, PIXEL7A_EFFICIENCY_X1),    // cpu6 Cortex-X1
+    GICC_ENTRY (7, PIXEL7A_EFFICIENCY_X1)     // cpu7 Cortex-X1
+  },
+  {
+    EFI_ACPI_6_4_GICD,                        // Type
+    sizeof (EFI_ACPI_6_4_GIC_DISTRIBUTOR_STRUCTURE), // Length
+    EFI_ACPI_RESERVED_WORD,                   // Reserved1
+    0,                                        // GicId
+    PIXEL7A_GICD_BASE,                        // PhysicalBaseAddress
+    0,                                        // SystemVectorBase (must be 0)
+    EFI_ACPI_6_4_GIC_V3,                      // GicVersion
+    { EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE }
+  },
+  {
+    EFI_ACPI_6_4_GICR,                        // Type
+    sizeof (EFI_ACPI_6_4_GICR_STRUCTURE),     // Length
+    EFI_ACPI_RESERVED_WORD,                   // Reserved
+    PIXEL7A_GICR_BASE,                        // DiscoveryRangeBaseAddress
+    PIXEL7A_GICR_SIZE                         // DiscoveryRangeLength
+  }
+};
+
+//
+// Reference the table so that the optimizer keeps it. GenFw extracts the
+// .data section of the linked image, which must start with the table: the
+// table is the only object in .data, this pointer lands in .rodata or
+// .data.rel.ro after it. (A function returning &Table cannot be used on
+// AARCH64: its ADRP relocation breaks GenFw's section layout check.)
+//
+VOID *CONST  ReferenceAcpiTable = &Madt;

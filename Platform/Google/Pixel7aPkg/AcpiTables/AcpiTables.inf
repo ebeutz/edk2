@@ -1,0 +1,33 @@
+## @file
+#  Static ACPI 6.4 tables for the Google Pixel 7a (Tensor G2 / gs201).
+#
+#  Built as an ACPI table storage file (FFS FREEFORM file of RAW sections)
+#  that MdeModulePkg/Universal/Acpi/AcpiPlatformDxe installs through
+#  EFI_ACPI_TABLE_PROTOCOL. The FILE_GUID must match
+#  gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiTableStorageFile in the platform DSC
+#  (see INTEGRATION.md).
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = Pixel7aAcpiTables
+  FILE_GUID                      = 1F2DD166-88DC-4484-9347-83DC4E4A2FE0
+  MODULE_TYPE                    = USER_DEFINED
+  VERSION_STRING                 = 1.0
+
+[Sources]
+  Pixel7aAcpi.h
+  Dbg2.aslc
+  Dsdt.asl
+  Fadt.aslc
+  Gtdt.aslc
+  Madt.aslc
+  Pptt.aslc
+  Spcr.aslc
+
+[Packages]
+  MdePkg/MdePkg.dec

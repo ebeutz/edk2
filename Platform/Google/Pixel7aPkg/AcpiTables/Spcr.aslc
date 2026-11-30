@@ -1,0 +1,66 @@
+/** @file
+  Serial Port Console Redirection table (SPCR), revision 2.
+
+  Same UART and the same caveats as DBG2 (Dbg2.aslc): Exynos USI0 UART at
+  0x10A00000, interface type 0x000A "SAM5250", 32-bit accesses, SPI 673.
+
+  Consumers: Windows uses SPCR only for EMS/headless redirection when that
+  is enabled. Linux (drivers/acpi/spcr.c) does not recognise the SAM5250
+  interface type and therefore ignores this table; use
+  "earlycon=exynos4210,mmio32,0x10a00000" for an early console instead.
+
+  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+#include "Pixel7aAcpi.h"
+
+#include <IndustryStandard/SerialPortConsoleRedirectionTable.h>
+
+STATIC EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE  Spcr = {
+  PIXEL7A_ACPI_HEADER (
+    EFI_ACPI_6_4_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_SIGNATURE,
+    EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE,
+    EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_REVISION
+    ),
+  PIXEL7A_DBG2_SUBTYPE_SAM5250,               // InterfaceType
+  { EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE },
+  {
+    EFI_ACPI_6_4_SYSTEM_MEMORY,               // AddressSpaceId
+    32,                                       // RegisterBitWidth
+    0,                                        // RegisterBitOffset
+    EFI_ACPI_6_4_DWORD,                       // AccessSize
+    PIXEL7A_UART_BASE                         // Address
+  },
+  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_INTERRUPT_TYPE_GIC,
+  0,                                          // Irq (PC-AT only)
+  PIXEL7A_UART_GSIV,                          // GlobalSystemInterrupt
+  //
+  // "As is": ABL configures the baud rate (115200 by default, changeable
+  // with "fastboot oem uart config"); nothing in UEFI reprograms it.
+  //
+  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_BAUD_RATE_AS_IS,
+  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_PARITY_NO_PARITY,
+  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_STOP_BITS_1,
+  0,                                          // FlowControl: none
+  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_TERMINAL_TYPE_VT_UTF8,
+  EFI_ACPI_RESERVED_BYTE,                     // Reserved2
+  0xFFFF,                                     // PciDeviceId (not PCI)
+  0xFFFF,                                     // PciVendorId (not PCI)
+  0,                                          // PciBusNumber
+  0,                                          // PciDeviceNumber
+  0,                                          // PciFunctionNumber
+  0,                                          // PciFlags
+  0,                                          // PciSegment
+  EFI_ACPI_RESERVED_DWORD                     // Reserved3
+};
+
+//
+// Reference the table so that the optimizer keeps it. GenFw extracts the
+// .data section of the linked image, which must start with the table: the
+// table is the only object in .data, this pointer lands in .rodata or
+// .data.rel.ro after it. (A function returning &Table cannot be used on
+// AARCH64: its ADRP relocation breaks GenFw's section layout check.)
+//
+VOID *CONST  ReferenceAcpiTable = &Spcr;

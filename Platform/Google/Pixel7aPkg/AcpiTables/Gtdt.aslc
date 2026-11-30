@@ -1,0 +1,58 @@
+/** @file
+  Generic Timer Description Table (GTDT), ACPI 6.4 (revision 3).
+
+  Architected per-core timers only. gs201 has no memory-mapped generic timer
+  frames (CNTCTLBase / CNTReadBase are not in the DT) and no SBSA generic
+  watchdog: its watchdogs are Samsung s3c2410-style (0x10060000,
+  0x10070000), which the GTDT cannot describe. Hence no platform timers.
+
+  Interrupt flags follow the DT (all four timer PPIs IRQ_TYPE_LEVEL_LOW):
+  level triggered, active low. GIC PPIs have no programmable polarity, so
+  this only documents the wiring. "Always-on" is NOT set: the DT has no
+  "always-on" property, so the timer must be assumed to stop in deep CPU
+  idle states. None are described in ACPI (no _LPI), so the OS only uses
+  WFI and this does not matter.
+
+  The counter frequency comes from CNTFRQ_EL0, programmed by the boot
+  firmware to 24.576 MHz (gs201.dtsi timer "clock-frequency").
+
+  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+#include "Pixel7aAcpi.h"
+
+#define GTDT_TIMER_FLAGS  EFI_ACPI_6_4_GTDT_TIMER_FLAG_TIMER_INTERRUPT_POLARITY
+
+STATIC EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLE  Gtdt = {
+  PIXEL7A_ACPI_HEADER (
+    EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLE_SIGNATURE,
+    EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLE,
+    EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLE_REVISION
+    ),
+  0xFFFFFFFFFFFFFFFFULL,                    // CntControlBasePhysicalAddress (none)
+  EFI_ACPI_RESERVED_DWORD,                  // Reserved
+  PIXEL7A_TIMER_SEC_PHYS_GSIV,              // SecurePL1TimerGSIV
+  GTDT_TIMER_FLAGS,                         // SecurePL1TimerFlags
+  PIXEL7A_TIMER_NS_PHYS_GSIV,               // NonSecurePL1TimerGSIV
+  GTDT_TIMER_FLAGS,                         // NonSecurePL1TimerFlags
+  PIXEL7A_TIMER_VIRT_GSIV,                  // VirtualTimerGSIV
+  GTDT_TIMER_FLAGS,                         // VirtualTimerFlags
+  PIXEL7A_TIMER_HYP_PHYS_GSIV,              // NonSecurePL2TimerGSIV
+  GTDT_TIMER_FLAGS,                         // NonSecurePL2TimerFlags
+  0xFFFFFFFFFFFFFFFFULL,                    // CntReadBasePhysicalAddress (none)
+  0,                                        // PlatformTimerCount
+  sizeof (EFI_ACPI_6_4_GENERIC_TIMER_DESCRIPTION_TABLE), // PlatformTimerOffset
+  PIXEL7A_TIMER_HYP_VIRT_GSIV,              // VirtualPL2TimerGSIV (not described)
+  0                                         // VirtualPL2TimerFlags
+};
+
+//
+// Reference the table so that the optimizer keeps it. GenFw extracts the
+// .data section of the linked image, which must start with the table: the
+// table is the only object in .data, this pointer lands in .rodata or
+// .data.rel.ro after it. (A function returning &Table cannot be used on
+// AARCH64: its ADRP relocation breaks GenFw's section layout check.)
+//
+VOID *CONST  ReferenceAcpiTable = &Gtdt;

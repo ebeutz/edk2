@@ -1,0 +1,39 @@
+## @file
+#  DtPlatformDtbLoaderLib instance for the Google Pixel 7a.
+#
+#  EmbeddedPkg/Drivers/DtPlatformDxe calls DtPlatformLoadDtb() to obtain the
+#  device tree it installs as the EFI_DTB_TABLE_GUID configuration table when
+#  the user selected "Device Tree" (and to decide whether the DT/ACPI menu is
+#  offered at all). On this platform the only DTB is the one the Android boot
+#  loader (ABL) passed in x0, which PrePi copied, fixed up and published
+#  through a gFdtHobGuid HOB. This library returns a pool copy of that blob.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = DtbFromHobLoaderLib
+  FILE_GUID                      = 5FAA0F2A-A7D5-4025-ACF7-39BC024D4505
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = DtPlatformDtbLoaderLib|DXE_DRIVER
+
+[Sources]
+  DtbFromHobLoaderLib.c
+
+[Packages]
+  EmbeddedPkg/EmbeddedPkg.dec
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  FdtLib
+  HobLib
+  MemoryAllocationLib
+
+[Guids]
+  gFdtHobGuid                   ## CONSUMES ## HOB

@@ -1,0 +1,94 @@
+/** @file
+  Fixed ACPI Description Table (FADT), ACPI 6.4, hardware-reduced.
+
+  - HW_REDUCED_ACPI: no PM1/GPE/PM timer blocks, no FACS, no SCI.
+  - ARM boot architecture: PSCI compliant, conduit SMC (PSCI_USE_HVC = 0).
+    gs201-cpu.dtsi: psci { compatible = "arm,psci-1.0"; method = "smc"; }.
+  - No RESET_REG: the OS resets / powers off through PSCI SYSTEM_RESET /
+    SYSTEM_OFF (see INTEGRATION.md for the caveats on gs201).
+  - DSDT / X_DSDT are filled in by AcpiTableDxe when the DSDT is installed.
+
+  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+#include "Pixel7aAcpi.h"
+
+#define GAS_NONE  { EFI_ACPI_6_4_SYSTEM_MEMORY, 0, 0, EFI_ACPI_6_4_UNDEFINED, 0 }
+
+STATIC EFI_ACPI_6_4_FIXED_ACPI_DESCRIPTION_TABLE  Fadt = {
+  PIXEL7A_ACPI_HEADER (
+    EFI_ACPI_6_4_FIXED_ACPI_DESCRIPTION_TABLE_SIGNATURE,
+    EFI_ACPI_6_4_FIXED_ACPI_DESCRIPTION_TABLE,
+    EFI_ACPI_6_4_FIXED_ACPI_DESCRIPTION_TABLE_REVISION
+    ),
+  0,                                      // FirmwareCtrl (no FACS)
+  0,                                      // Dsdt (set by AcpiTableDxe)
+  EFI_ACPI_RESERVED_BYTE,                 // Reserved0
+  //
+  // Preferred PM profile: a phone has no ACPI profile of its own; "Tablet"
+  // (8) is the closest (touch screen, battery, no keyboard). Judgement call.
+  //
+  EFI_ACPI_6_4_PM_PROFILE_TABLET,         // PreferredPmProfile
+  0,                                      // SciInt
+  0,                                      // SmiCmd
+  0,                                      // AcpiEnable
+  0,                                      // AcpiDisable
+  0,                                      // S4BiosReq
+  0,                                      // PstateCnt
+  0,                                      // Pm1aEvtBlk
+  0,                                      // Pm1bEvtBlk
+  0,                                      // Pm1aCntBlk
+  0,                                      // Pm1bCntBlk
+  0,                                      // Pm2CntBlk
+  0,                                      // PmTmrBlk
+  0,                                      // Gpe0Blk
+  0,                                      // Gpe1Blk
+  0,                                      // Pm1EvtLen
+  0,                                      // Pm1CntLen
+  0,                                      // Pm2CntLen
+  0,                                      // PmTmrLen
+  0,                                      // Gpe0BlkLen
+  0,                                      // Gpe1BlkLen
+  0,                                      // Gpe1Base
+  0,                                      // CstCnt
+  0,                                      // PLvl2Lat
+  0,                                      // PLvl3Lat
+  0,                                      // FlushSize
+  0,                                      // FlushStride
+  0,                                      // DutyOffset
+  0,                                      // DutyWidth
+  0,                                      // DayAlrm
+  0,                                      // MonAlrm
+  0,                                      // Century
+  0,                                      // IaPcBootArch (x86 only)
+  EFI_ACPI_RESERVED_BYTE,                 // Reserved1
+  EFI_ACPI_6_4_HW_REDUCED_ACPI,           // Flags
+  GAS_NONE,                               // ResetReg
+  0,                                      // ResetValue
+  EFI_ACPI_6_4_ARM_PSCI_COMPLIANT,        // ArmBootArch (SMC conduit)
+  EFI_ACPI_6_4_FIXED_ACPI_DESCRIPTION_TABLE_MINOR_REVISION, // MinorVersion
+  0,                                      // XFirmwareCtrl
+  0,                                      // XDsdt (set by AcpiTableDxe)
+  GAS_NONE,                               // XPm1aEvtBlk
+  GAS_NONE,                               // XPm1bEvtBlk
+  GAS_NONE,                               // XPm1aCntBlk
+  GAS_NONE,                               // XPm1bCntBlk
+  GAS_NONE,                               // XPm2CntBlk
+  GAS_NONE,                               // XPmTmrBlk
+  GAS_NONE,                               // XGpe0Blk
+  GAS_NONE,                               // XGpe1Blk
+  GAS_NONE,                               // SleepControlReg
+  GAS_NONE,                               // SleepStatusReg
+  0                                       // HypervisorVendorIdentity
+};
+
+//
+// Reference the table so that the optimizer keeps it. GenFw extracts the
+// .data section of the linked image, which must start with the table: the
+// table is the only object in .data, this pointer lands in .rodata or
+// .data.rel.ro after it. (A function returning &Table cannot be used on
+// AARCH64: its ADRP relocation breaks GenFw's section layout check.)
+//
+VOID *CONST  ReferenceAcpiTable = &Fadt;

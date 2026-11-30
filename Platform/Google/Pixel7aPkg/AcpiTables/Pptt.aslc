@@ -1,0 +1,254 @@
+/** @file
+  Processor Properties Topology Table (PPTT), ACPI 6.4 (revision 3).
+
+  Topology (gs201-cpu.dtsi cpu-map: a single cluster0 with core0..core7):
+
+    Package (physical)
+     \- Cluster (DSU)                  private: L3 (shared by all 8 cores)
+         |- Core 0..3  Cortex-A55      private: L1I, L1D -> L2
+         |- Core 4..5  Cortex-A78      private: L1I, L1D -> L2
+         \- Core 6..7  Cortex-X1       private: L1I, L1D -> L2
+
+  Each core lists only its L1 caches as private resources; both point to the
+  core's L2 through NextLevelOfCache. The L2 does NOT point to the L3: the
+  L3 is a private resource of the cluster node. Chaining L2 -> L3 in the core
+  would make Linux (drivers/acpi/pptt.c) count the L3 as a per-core level and
+  lose the information that it is shared.
+
+  Cores are single threaded (MPIDR_EL1.MT = 1 only reflects the DynamIQ
+  affinity layout), so "Processor is a thread" is 0.
+
+  Cache parameters. Associativity and line size are fixed by the Arm TRMs
+  [ARM]; sizes are implementation options and NOT confirmed for gs201:
+    Cortex-A55  L1I/L1D 16/32/64 KiB, 4-way, 64 B lines; L2 64/128/256 KiB,
+                4-way, 64 B (A55 TRM).
+                gs201: L1 32+32 KiB      [GUESS: typical for Exynos A55]
+                       L2 128 KiB        [GUESS: gs101 (Tensor G1) value]
+    Cortex-A78  L1I/L1D 32/64 KiB, 4-way, 64 B; L2 256/512 KiB, 8-way, 64 B.
+                gs201: L1 64+64 KiB      [GUESS]
+                       L2 256 KiB        [GUESS: gs101 A76 value]
+    Cortex-X1   L1I/L1D 64 KiB, 4-way, 64 B; L2 512 KiB/1 MiB, 8-way, 64 B.
+                gs201: L1 64+64 KiB      [ARM]
+                       L2 1 MiB          [GUESS: gs101 X1 value]
+    DSU L3      16-way, 64 B lines.
+                gs201: 4 MiB             [reported for Tensor G2 by several
+                                          spec sources; not measured]
+  The 8 MiB system level cache (SLC) is a memory-side cache outside the CPU
+  hierarchy and is not described.
+
+  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+#include "Pixel7aAcpi.h"
+
+#pragma pack(1)
+typedef struct {
+  EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR    Node;
+  UINT32                                   Resources[2];     // L1I, L1D
+  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE        L1I;
+  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE        L1D;
+  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE        L2;
+} PIXEL7A_PPTT_CORE;
+
+typedef struct {
+  EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_HEADER    Header;
+  EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR                      Package;
+  EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR                      Cluster;
+  UINT32                                                     ClusterResources[1]; // L3
+  EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE                          L3;
+  PIXEL7A_PPTT_CORE                                          Core[PIXEL7A_CPU_COUNT];
+} PIXEL7A_PPTT;
+#pragma pack()
+
+#define PPTT_OFFSET(Field)  ((UINT32)OFFSET_OF (PIXEL7A_PPTT, Field))
+
+//
+// Cache sizes (bytes), see the file header for their provenance.
+//
+#define A55_L1_SIZE   SIZE_32KB
+#define A55_L2_SIZE   SIZE_128KB
+#define A78_L1_SIZE   SIZE_64KB
+#define A78_L2_SIZE   SIZE_256KB
+#define X1_L1_SIZE    SIZE_64KB
+#define X1_L2_SIZE    SIZE_1MB
+#define L3_SIZE       SIZE_4MB
+
+#define LINE_SIZE     64
+
+#define A55_L1_WAYS   4
+#define A55_L2_WAYS   4
+#define A78_L1_WAYS   4
+#define A78_L2_WAYS   8
+#define X1_L1_WAYS    4
+#define X1_L2_WAYS    8
+#define L3_WAYS       16
+
+//
+// Cache IDs: unique and non-zero.
+//   core caches: 0x100 | (Core << 4) | {1 = L1I, 2 = L1D, 3 = L2}
+//   L3:          0x1000
+//
+#define CACHE_ID(Core, Index)  (0x100 | ((Core) << 4) | (Index))
+#define L3_CACHE_ID            0x1000
+
+#define CACHE_FLAGS_ALL_VALID  {                                              \
+    EFI_ACPI_6_4_PPTT_CACHE_SIZE_VALID,                                       \
+    EFI_ACPI_6_4_PPTT_NUMBER_OF_SETS_VALID,                                   \
+    EFI_ACPI_6_4_PPTT_ASSOCIATIVITY_VALID,                                    \
+    EFI_ACPI_6_4_PPTT_ALLOCATION_TYPE_VALID,                                  \
+    EFI_ACPI_6_4_PPTT_CACHE_TYPE_VALID,                                       \
+    EFI_ACPI_6_4_PPTT_WRITE_POLICY_VALID,                                     \
+    EFI_ACPI_6_4_PPTT_LINE_SIZE_VALID,                                        \
+    EFI_ACPI_6_4_PPTT_CACHE_ID_VALID,                                         \
+    0                                                                         \
+  }
+
+/**
+  Cache type structure initializer.
+**/
+#define PPTT_CACHE(NextLevel, Size, Ways, Allocation, Type, Id)  {            \
+    EFI_ACPI_6_4_PPTT_TYPE_CACHE,                     /* Type             */  \
+    sizeof (EFI_ACPI_6_4_PPTT_STRUCTURE_CACHE),       /* Length           */  \
+    { EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE },                       \
+    CACHE_FLAGS_ALL_VALID,                            /* Flags            */  \
+    (NextLevel),                                      /* NextLevelOfCache */  \
+    (Size),                                           /* Size             */  \
+    (Size) / ((Ways) * LINE_SIZE),                    /* NumberOfSets     */  \
+    (Ways),                                           /* Associativity    */  \
+    {                                                 /* Attributes       */  \
+      (Allocation),                                                           \
+      (Type),                                                                 \
+      EFI_ACPI_6_4_CACHE_ATTRIBUTES_WRITE_POLICY_WRITE_BACK,                  \
+      0                                                                       \
+    },                                                                        \
+    LINE_SIZE,                                        /* LineSize         */  \
+    (Id)                                              /* CacheId          */  \
+  }
+
+/**
+  Processor hierarchy node initializer for a core (leaf) node.
+**/
+#define PPTT_CORE(Idx, L1Size, L1Ways, L2Size, L2Ways)  {                    \
+    {                                                                         \
+      EFI_ACPI_6_4_PPTT_TYPE_PROCESSOR,                                       \
+      sizeof (EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR) + 2 * sizeof (UINT32),   \
+      { EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE },                     \
+      {                                                                       \
+        EFI_ACPI_6_4_PPTT_PACKAGE_NOT_PHYSICAL,                               \
+        EFI_ACPI_6_4_PPTT_PROCESSOR_ID_VALID,                                 \
+        EFI_ACPI_6_4_PPTT_PROCESSOR_IS_NOT_THREAD,                            \
+        EFI_ACPI_6_4_PPTT_NODE_IS_LEAF,                                       \
+        EFI_ACPI_6_4_PPTT_IMPLEMENTATION_NOT_IDENTICAL,                       \
+        0                                                                     \
+      },                                                                      \
+      PPTT_OFFSET (Cluster),                         /* Parent           */   \
+      (Idx),                                         /* AcpiProcessorId  */   \
+      2                                              /* NumberOfPrivateResources */ \
+    },                                                                        \
+    {                                                                         \
+      PPTT_OFFSET (Core[Idx].L1I),                                           \
+      PPTT_OFFSET (Core[Idx].L1D)                                            \
+    },                                                                        \
+    PPTT_CACHE (                                                              \
+      PPTT_OFFSET (Core[Idx].L2), L1Size, L1Ways,                            \
+      EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ,                          \
+      EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_INSTRUCTION,                   \
+      CACHE_ID (Idx, 1)                                                      \
+      ),                                                                      \
+    PPTT_CACHE (                                                              \
+      PPTT_OFFSET (Core[Idx].L2), L1Size, L1Ways,                            \
+      EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ_WRITE,                    \
+      EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_DATA,                          \
+      CACHE_ID (Idx, 2)                                                      \
+      ),                                                                      \
+    PPTT_CACHE (                                                              \
+      0, L2Size, L2Ways,                                                      \
+      EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ_WRITE,                    \
+      EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_UNIFIED,                       \
+      CACHE_ID (Idx, 3)                                                      \
+      )                                                                       \
+  }
+
+#define A55_CORE(Idx)   PPTT_CORE (Idx, A55_L1_SIZE, A55_L1_WAYS, A55_L2_SIZE, A55_L2_WAYS)
+#define A78_CORE(Idx)   PPTT_CORE (Idx, A78_L1_SIZE, A78_L1_WAYS, A78_L2_SIZE, A78_L2_WAYS)
+#define X1_CORE(Idx)    PPTT_CORE (Idx, X1_L1_SIZE, X1_L1_WAYS, X1_L2_SIZE, X1_L2_WAYS)
+
+STATIC PIXEL7A_PPTT  Pptt = {
+  {
+    PIXEL7A_ACPI_HEADER (
+      EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_STRUCTURE_SIGNATURE,
+      PIXEL7A_PPTT,
+      EFI_ACPI_6_4_PROCESSOR_PROPERTIES_TOPOLOGY_TABLE_REVISION
+      )
+  },
+  //
+  // Package (the SoC).
+  //
+  {
+    EFI_ACPI_6_4_PPTT_TYPE_PROCESSOR,
+    sizeof (EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR),
+    { EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE },
+    {
+      EFI_ACPI_6_4_PPTT_PACKAGE_PHYSICAL,
+      EFI_ACPI_6_4_PPTT_PROCESSOR_ID_INVALID,
+      EFI_ACPI_6_4_PPTT_PROCESSOR_IS_NOT_THREAD,
+      EFI_ACPI_6_4_PPTT_NODE_IS_NOT_LEAF,
+      EFI_ACPI_6_4_PPTT_IMPLEMENTATION_NOT_IDENTICAL,
+      0
+    },
+    0,                                        // Parent (none)
+    0,                                        // AcpiProcessorId (not valid)
+    0                                         // NumberOfPrivateResources
+  },
+  //
+  // Cluster (DynamIQ Shared Unit).
+  //
+  {
+    EFI_ACPI_6_4_PPTT_TYPE_PROCESSOR,
+    sizeof (EFI_ACPI_6_4_PPTT_STRUCTURE_PROCESSOR) + sizeof (UINT32),
+    { EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE },
+    {
+      EFI_ACPI_6_4_PPTT_PACKAGE_NOT_PHYSICAL,
+      EFI_ACPI_6_4_PPTT_PROCESSOR_ID_INVALID,
+      EFI_ACPI_6_4_PPTT_PROCESSOR_IS_NOT_THREAD,
+      EFI_ACPI_6_4_PPTT_NODE_IS_NOT_LEAF,
+      EFI_ACPI_6_4_PPTT_IMPLEMENTATION_NOT_IDENTICAL,
+      0
+    },
+    PPTT_OFFSET (Package),                    // Parent
+    0,                                        // AcpiProcessorId (not valid)
+    1                                         // NumberOfPrivateResources
+  },
+  {
+    PPTT_OFFSET (L3)
+  },
+  PPTT_CACHE (
+    0,
+    L3_SIZE,
+    L3_WAYS,
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_ALLOCATION_READ_WRITE,
+    EFI_ACPI_6_4_CACHE_ATTRIBUTES_CACHE_TYPE_UNIFIED,
+    L3_CACHE_ID
+    ),
+  {
+    A55_CORE (0),
+    A55_CORE (1),
+    A55_CORE (2),
+    A55_CORE (3),
+    A78_CORE (4),
+    A78_CORE (5),
+    X1_CORE (6),
+    X1_CORE (7)
+  }
+};
+
+//
+// Reference the table so that the optimizer keeps it. GenFw extracts the
+// .data section of the linked image, which must start with the table: the
+// table is the only object in .data, this pointer lands in .rodata or
+// .data.rel.ro after it. (A function returning &Table cannot be used on
+// AARCH64: its ADRP relocation breaks GenFw's section layout check.)
+//
+VOID *CONST  ReferenceAcpiTable = &Pptt;

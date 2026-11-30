@@ -1,0 +1,85 @@
+/** @file
+  Microsoft Debug Port Table 2 (DBG2).
+
+  Describes the Exynos USI0 UART at 0x10A00000 (gs201 serial_0, the ABL
+  console) with serial subtype 0x000A "SAM5250" - the only Samsung UART
+  subtype the DBG2 specification defines. See PIXEL7A_DBG2_SUBTYPE_SAM5250 in
+  Pixel7aAcpi.h for why this is a best fit, not a verified match.
+
+  Windows requires a DBG2 table and only touches the port when kernel
+  debugging is enabled. Linux does not use DBG2 for consoles.
+
+  The UART is only usable when ABL left it configured ("fastboot oem uart
+  enable"; otherwise ABL passes console=null and the USI block may be left
+  unclocked) and it is wired to the USB-C SBU pins.
+
+  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+  SPDX-License-Identifier: BSD-2-Clause-Patent
+
+**/
+
+#include "Pixel7aAcpi.h"
+
+#include <IndustryStandard/DebugPort2Table.h>
+
+#define UART_NAMESPACE_STRING  "."      // no namespace device in the DSDT
+
+#pragma pack(1)
+typedef struct {
+  EFI_ACPI_DBG2_DEBUG_DEVICE_INFORMATION_STRUCT    Device;
+  EFI_ACPI_6_4_GENERIC_ADDRESS_STRUCTURE           BaseAddressRegister;
+  UINT32                                           AddressSize;
+  CHAR8                                            NameSpaceString[sizeof (UART_NAMESPACE_STRING)];
+} PIXEL7A_DBG2_UART;
+
+typedef struct {
+  EFI_ACPI_DEBUG_PORT_2_DESCRIPTION_TABLE    Description;
+  PIXEL7A_DBG2_UART                          Uart;
+} PIXEL7A_DBG2;
+#pragma pack()
+
+STATIC PIXEL7A_DBG2  Dbg2 = {
+  {
+    PIXEL7A_ACPI_HEADER (
+      EFI_ACPI_6_4_DEBUG_PORT_2_TABLE_SIGNATURE,
+      PIXEL7A_DBG2,
+      EFI_ACPI_DEBUG_PORT_2_TABLE_REVISION
+      ),
+    OFFSET_OF (PIXEL7A_DBG2, Uart),           // OffsetDbgDeviceInfo
+    1                                         // NumberDbgDeviceInfo
+  },
+  {
+    {
+      EFI_ACPI_DBG2_DEBUG_DEVICE_INFORMATION_STRUCT_REVISION,  // Revision
+      sizeof (PIXEL7A_DBG2_UART),                              // Length
+      1,                                      // NumberofGenericAddressRegisters
+      sizeof (UART_NAMESPACE_STRING),         // NameSpaceStringLength
+      OFFSET_OF (PIXEL7A_DBG2_UART, NameSpaceString),          // NameSpaceStringOffset
+      0,                                      // OemDataLength
+      0,                                      // OemDataOffset
+      EFI_ACPI_DBG2_PORT_TYPE_SERIAL,         // PortType
+      PIXEL7A_DBG2_SUBTYPE_SAM5250,           // PortSubtype
+      { EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE },      // Reserved
+      OFFSET_OF (PIXEL7A_DBG2_UART, BaseAddressRegister),      // BaseAddressRegisterOffset
+      OFFSET_OF (PIXEL7A_DBG2_UART, AddressSize)               // AddressSizeOffset
+    },
+    {
+      EFI_ACPI_6_4_SYSTEM_MEMORY,             // AddressSpaceId
+      32,                                     // RegisterBitWidth (4-byte stride)
+      0,                                      // RegisterBitOffset
+      EFI_ACPI_6_4_DWORD,                     // AccessSize: 32-bit only on gs201
+      PIXEL7A_UART_BASE                       // Address
+    },
+    PIXEL7A_UART_SIZE,                        // AddressSize
+    UART_NAMESPACE_STRING                     // NameSpaceString
+  }
+};
+
+//
+// Reference the table so that the optimizer keeps it. GenFw extracts the
+// .data section of the linked image, which must start with the table: the
+// table is the only object in .data, this pointer lands in .rodata or
+// .data.rel.ro after it. (A function returning &Table cannot be used on
+// AARCH64: its ADRP relocation breaks GenFw's section layout check.)
+//
+VOID *CONST  ReferenceAcpiTable = &Dbg2;
