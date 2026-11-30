@@ -8,8 +8,8 @@ What has been verified, and what has not:
 | Item | Status |
 |---|---|
 | Register addresses and quirk list for gs201 | Read from Google's gs201 DT and driver sources (cited below). Not checked on a device. |
-| TensorG2UfsDxe, built against the stock MdeModulePkg (protocol version 3) | Builds (AARCH64 DEBUG and RELEASE). |
-| `MdeModulePkg-UfsHcPlatformV4.patch` (this directory) | Builds in an out-of-tree copy: UfsPassThruDxe for AARCH64 and X64, DEBUG and RELEASE, and TensorG2Pkg against the patched header. `git apply --check` passes. **Not applied to the tree**: the patch changes MdeModulePkg, so a maintainer or the user has to approve and apply it. |
+| TensorG2UfsDxe, also buildable against an MdeModulePkg without the version 4 protocol (fallback path) | Builds (AARCH64 DEBUG and RELEASE). |
+| EDKII_UFS_HC_PLATFORM_PROTOCOL version 4 in MdeModulePkg (UfsPassThruDxe + protocol header) | **Applied in this tree** (separate commit). UfsPassThruDxe builds for AARCH64 and X64, DEBUG and RELEASE; TensorG2UfsDxe uses the version 4 path. |
 | Behaviour on hardware (ABL link reuse, NEXUS handling, 4 KiB PRDs, DMA coherency, S2MPU) | **Speculative.** |
 
 ## What the driver does
@@ -110,11 +110,10 @@ first four when the DT has `fixed-prdt-req_list-ocs`, and gs201's DT has it
 | **IO coherency:** `dma-coherent`, with SYSREG_HSI2 + 0x710 bits 1:0 set by Linux | yes | yes | A coherent registration is wrong unless those bits are set. | Non-coherent by default. Coherent mode is optional and sets the bits. |
 | **S2MPU (`s2mpu_hsi2` at `0x145E0000`):** all UFS DMA is checked by a stage-2 MPU. Linux/pKVM programs it. | n/a | yes | If ABL leaves it restricted to its own buffers, or blocking, every DMA from UfsPassThruDxe faults. The likely symptom is that the first NOP OUT never completes (UTRLDBR stays set, or OCS shows an error). Whether ABL leaves it open is **unknown**. | No. Map and dump the S2MPU registers if NOP OUT times out. Programming it is out of scope. |
 
-### MdeModulePkg patch: `MdeModulePkg-UfsHcPlatformV4.patch`
+### MdeModulePkg change: UFS HC platform protocol version 4
 
-This patch implements the following proposal. It is kept as a patch file
-because changing MdeModulePkg needs the user's or a maintainer's approval.
-Apply it with `git apply Silicon/Google/TensorG2Pkg/Drivers/TensorG2UfsDxe/MdeModulePkg-UfsHcPlatformV4.patch`.
+This branch carries the following change to MdeModulePkg as its own commit
+("MdeModulePkg/UfsPassThruDxe: Add UFS HC platform protocol version 4").
 
 TensorG2UfsDxe detects the patched header at compile time, by checking for
 `EDKII_UFS_HC_QUIRK_PRE_TRANSFER_CALLBACK`, and opts in automatically:
@@ -126,7 +125,7 @@ TensorG2UfsDxe detects the patched header at compile time, by checking for
   Linux.
 * `PrdtEntrySize = PcdUfsPrdtEntrySize`, which defaults to 0 (16 bytes).
 
-Without the patch, it falls back to the `Write()` wrapper and 256 KiB PRDs.
+Built against an MdeModulePkg without that change, it falls back to the `Write()` wrapper and 256 KiB PRDs.
 
 **Backward compatibility:** UfsPassThruDxe reads the new fields only when
 `Version >= 4`, and calls the new callback phase only when the platform
@@ -211,7 +210,7 @@ management requests, so UTMRLCLR is not used.
 * If `UfsPassThruDxe` reports "Ufs Sending NOP IN command Error", suspect the
   S2MPU, the DMA type, or `IE`/`IS` state left by ABL.
 * If NOP and QUERY work but block reads larger than 4 KiB fail, the
-  4 KiB PRDT limit is real. Apply the v4 patch, which uses 4 KiB PRDs by
+  4 KiB PRDT limit is real. The v4 change (applied in this tree) uses 4 KiB PRDs by
   default, or as an experiment try `PcdUfsPrdtEntrySizeLog2 = 18`.
 * The boot log line "TensorG2Ufs: platform protocol v4, quirks ..." confirms
   that the patched UfsPassThruDxe is in use. The "v3 only" warning means the

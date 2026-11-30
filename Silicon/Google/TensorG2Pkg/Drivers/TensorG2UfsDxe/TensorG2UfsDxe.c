@@ -19,7 +19,7 @@
     request is a SCSI command.
     * If MdeModulePkg provides EDKII_UFS_HC_PLATFORM_PROTOCOL version 4
       (detected at compile time through EDKII_UFS_HC_QUIRK_PRE_TRANSFER_CALLBACK,
-      see README.md for the proposed patch), the driver opts in to the
+      present in this tree, see README.md), the driver opts in to the
       EdkiiUfsHcPreTransfer callback and sets Quirks / MaxDataLenPerPrd /
       PrdtEntrySize from PCDs (default: 4 KiB PRDT entries, like Linux).
     * Otherwise (stock version 3 header) it falls back to wrapping the
