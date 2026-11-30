@@ -22,12 +22,16 @@
   MdeModulePkg/MdeModulePkg.dec
   MdePkg/MdePkg.dec
   OvmfPkg/OvmfPkg.dec
+  Platform/Google/Pixel7aPkg/Pixel7aPkg.dec
 
 [LibraryClasses]
   BaseMemoryLib
   DebugLib
+  DevicePathLib
   MemoryAllocationLib
   NvVarsFileLib
+  PcdLib
+  UefiBootManagerLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
   UefiLib
@@ -35,11 +39,15 @@
 
 [Protocols]
   gEfiBlockIoProtocolGuid                  ## SOMETIMES_CONSUMES
+  gEfiLoadedImageProtocolGuid              ## SOMETIMES_CONSUMES
   gEfiSimpleFileSystemProtocolGuid         ## NOTIFY
 
 [Guids]
   gEfiEventExitBootServicesGuid            ## CONSUMES ## Event
   gEfiRtPropertiesTableGuid                ## PRODUCES ## SystemTable
+
+[FixedPcd]
+  gPixel7aPkgTokenSpaceGuid.PcdUsbMassStorageBootOption
 
 [Depex]
   gEfiVariableArchProtocolGuid AND gEfiVariableWriteArchProtocolGuid

@@ -131,3 +131,7 @@
   #  Android bootloader leaves it running in device (fastboot) mode with
   #  its event buffer in memory we reuse. 0 = skip.
   gPixel7aPkgTokenSpaceGuid.PcdEarlyDwc3QuiesceBase|0x11210000|UINT64|0x00000050
+
+  ## Register a boot manager entry for UsbMassStorageApp (USB device mode
+  #  builds).
+  gPixel7aPkgTokenSpaceGuid.PcdUsbMassStorageBootOption|FALSE|BOOLEAN|0x00000060

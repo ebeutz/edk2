@@ -169,6 +169,9 @@ READ_LOCK_STATUS   = TRUE
   #
   # Silicon (Google Tensor G2) DXE drivers
   #
+!if $(ENABLE_USB_DEVICE) == TRUE
+  INF Platform/Google/Pixel7aPkg/Application/UsbMassStorageApp/UsbMassStorageApp.inf
+!endif
 !include NetworkPkg/Network.fdf.inc
 !include Silicon/Google/TensorG2Pkg/TensorG2.fdf.inc
 

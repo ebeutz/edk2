@@ -1,0 +1,44 @@
+## @file
+#  Expose the Pixel 7a UFS logical units to a host PC as a USB mass storage
+#  device (Bulk-Only Transport, SCSI transparent command set) through
+#  EFI_USBFN_IO_PROTOCOL. See README.md.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = UsbMassStorageApp
+  FILE_GUID                      = BFAA6F08-B98D-429C-BC8E-D8FC141A4F15
+  MODULE_TYPE                    = UEFI_APPLICATION
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = UsbMassStorageAppEntryPoint
+
+[Sources]
+  UmsBot.c
+  UmsInternal.h
+  UmsLunPolicy.c
+  UmsScsi.c
+  UsbMassStorageApp.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  MemoryAllocationLib
+  PrintLib
+  UefiApplicationEntryPoint
+  UefiBootServicesTableLib
+  UefiLib
+
+[Protocols]
+  gEfiUsbFunctionIoProtocolGuid     ## CONSUMES
+  gEfiBlockIoProtocolGuid           ## CONSUMES
+  gEfiDevicePathProtocolGuid        ## CONSUMES
+  gEfiLoadedImageProtocolGuid       ## CONSUMES

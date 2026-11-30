@@ -413,6 +413,9 @@
 !else
   gEmbeddedTokenSpaceGuid.PcdDefaultDtPref|TRUE
 !endif
+!if $(ENABLE_USB_DEVICE) == TRUE
+  gPixel7aPkgTokenSpaceGuid.PcdUsbMassStorageBootOption|TRUE
+!endif
   gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiExposedTableVersions|0x20
   gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiTableStorageFile|{ GUID("1F2DD166-88DC-4484-9347-83DC4E4A2FE0") }
   gEfiMdeModulePkgTokenSpaceGuid.PcdAcpiDefaultOemId|"EDK2  "
@@ -678,6 +681,13 @@
 # Silicon (Google Tensor G2): may add [LibraryClasses] and [Components.AARCH64]
 #
 ################################################################################
+
+!if $(ENABLE_USB_DEVICE) == TRUE
+  #
+  # USB device mode: expose the UFS LUNs to a PC as USB mass storage.
+  #
+  Platform/Google/Pixel7aPkg/Application/UsbMassStorageApp/UsbMassStorageApp.inf
+!endif
 
   #
   # Network stack (guarded by NETWORK_ENABLE inside).

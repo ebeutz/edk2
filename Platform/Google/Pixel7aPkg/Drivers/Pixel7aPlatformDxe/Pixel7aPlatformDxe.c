@@ -22,6 +22,10 @@
      the file system appears (e.g. the DT/ACPI choice of DtPlatformDxe).
      Changes made by an OS at runtime are not persisted.
 
+  3. In USB device mode builds (PcdUsbMassStorageBootOption), registers a
+     boot manager entry for UsbMassStorageApp, flagged as an application so
+     that BDS never boots it automatically.
+
   Copyright (c) 2026, The EDK II contributors. All rights reserved.
   SPDX-License-Identifier: BSD-2-Clause-Patent
 **/
@@ -32,12 +36,16 @@
 #include <Guid/FileInfo.h>
 #include <Guid/RtPropertiesTable.h>
 #include <Protocol/BlockIo.h>
+#include <Protocol/LoadedImage.h>
 #include <Protocol/SimpleFileSystem.h>
 
 #include <Library/BaseMemoryLib.h>
 #include <Library/DebugLib.h>
+#include <Library/DevicePathLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/NvVarsFileLib.h>
+#include <Library/PcdLib.h>
+#include <Library/UefiBootManagerLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
@@ -383,6 +391,76 @@ InitNvVarsPersistence (
   mSetVariableHooked = TRUE;
 }
 
+//
+// FILE_GUID of Application/UsbMassStorageApp/UsbMassStorageApp.inf.
+//
+STATIC CONST EFI_GUID  mUsbMassStorageAppFile = {
+  0xbfaa6f08, 0xb98d, 0x429c, { 0xbc, 0x8e, 0xd8, 0xfc, 0x14, 0x1a, 0x4f, 0x15 }
+};
+
+/**
+  Add a boot manager entry for UsbMassStorageApp (in the same FV as this
+  driver) unless an identical one exists.
+
+  @param[in]  ImageHandle  This driver's image handle.
+**/
+STATIC
+VOID
+RegisterUsbMassStorageBootOption (
+  IN EFI_HANDLE  ImageHandle
+  )
+{
+  EFI_LOADED_IMAGE_PROTOCOL          *LoadedImage;
+  EFI_DEVICE_PATH_PROTOCOL           *DevicePath;
+  MEDIA_FW_VOL_FILEPATH_DEVICE_PATH  FileNode;
+  EFI_BOOT_MANAGER_LOAD_OPTION       Option;
+  EFI_BOOT_MANAGER_LOAD_OPTION       *Options;
+  UINTN                              Count;
+  EFI_STATUS                         Status;
+
+  if (!FixedPcdGetBool (PcdUsbMassStorageBootOption)) {
+    return;
+  }
+
+  Status = gBS->HandleProtocol (ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&LoadedImage);
+  if (EFI_ERROR (Status)) {
+    return;
+  }
+
+  EfiInitializeFwVolDevicepathNode (&FileNode, &mUsbMassStorageAppFile);
+  DevicePath = AppendDevicePathNode (
+                 DevicePathFromHandle (LoadedImage->DeviceHandle),
+                 (EFI_DEVICE_PATH_PROTOCOL *)&FileNode
+                 );
+  if (DevicePath == NULL) {
+    return;
+  }
+
+  Status = EfiBootManagerInitializeLoadOption (
+             &Option,
+             LoadOptionNumberUnassigned,
+             LoadOptionTypeBoot,
+             LOAD_OPTION_ACTIVE | LOAD_OPTION_CATEGORY_APP,
+             L"USB Mass Storage (share UFS with a PC)",
+             DevicePath,
+             NULL,
+             0
+             );
+  FreePool (DevicePath);
+  if (EFI_ERROR (Status)) {
+    return;
+  }
+
+  Options = EfiBootManagerGetLoadOptions (&Count, LoadOptionTypeBoot);
+  if (EfiBootManagerFindLoadOption (&Option, Options, Count) < 0) {
+    Status = EfiBootManagerAddLoadOptionVariable (&Option, MAX_UINTN);
+    DEBUG ((DEBUG_INFO, "%a: registered USB mass storage boot entry: %r\n", __func__, Status));
+  }
+
+  EfiBootManagerFreeLoadOptions (Options, Count);
+  EfiBootManagerFreeLoadOption (&Option);
+}
+
 /**
   Entry point.
 
@@ -400,5 +478,6 @@ Pixel7aPlatformDxeInitialize (
 {
   InstallRtPropertiesTable ();
   InitNvVarsPersistence ();
+  RegisterUsbMassStorageBootOption (ImageHandle);
   return EFI_SUCCESS;
 }
