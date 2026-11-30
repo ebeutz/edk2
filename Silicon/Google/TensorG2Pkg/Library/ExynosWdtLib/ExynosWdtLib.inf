@@ -1,0 +1,32 @@
+## @file
+#  Samsung/Exynos watchdog helpers for Google Tensor G2 (gs201).
+#  BASE library, usable from PrePi/SEC (MMU off) and DXE.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = ExynosWdtLib
+  FILE_GUID                      = A1B94F68-9E92-4932-8DDD-1DC0B4906448
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = ExynosWdtLib
+
+[Sources]
+  ExynosWdtLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  IoLib
+  PcdLib
+
+[Pcd]
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtBase      ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtCl1Base   ## CONSUMES

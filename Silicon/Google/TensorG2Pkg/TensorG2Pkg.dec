@@ -1,6 +1,14 @@
 ## @file
 #  Google Tensor G2 (gs201) silicon support package.
 #
+#  Address defaults below were cross-checked against the Google gs201 device
+#  tree shipped in the Pixel 7a ("lynx") Android kernel:
+#    https://android.googlesource.com/kernel/gs/+/refs/heads/android-gs-lynx-5.10-android13-d4/arch/arm64/boot/dts/google/gs201.dtsi
+#    https://android.googlesource.com/kernel/gs/+/refs/heads/android-gs-lynx-5.10-android13-d4/arch/arm64/boot/dts/google/gs201-ufs.dtsi
+#  (they are identical to the gs101 values in mainline Linux
+#   arch/arm64/boot/dts/exynos/google/gs101.dtsi). Nothing here has been
+#  validated on real hardware yet.
+#
 #  Copyright (c) 2026, The EDK II contributors. All rights reserved.
 #  SPDX-License-Identifier: BSD-2-Clause-Patent
 #
@@ -15,26 +23,105 @@
 [Includes]
   Include
 
+[LibraryClasses]
+  ##  @libraryclass  Exynos watchdog helpers (BASE, usable from PrePi and DXE).
+  ExynosWdtLib|Include/Library/ExynosWdtLib.h
+
 [Guids]
   gTensorG2PkgTokenSpaceGuid     = { 0xac31f218, 0x2969, 0x498f, { 0x89, 0x60, 0x0e, 0x9a, 0x88, 0x2d, 0x19, 0x75 } }
 
+[Protocols]
+  ## Include/Protocol/TensorG2UsbVbus.h
+  gTensorG2UsbVbusProtocolGuid   = { 0x36c8f6c2, 0xac71, 0x4c2d, { 0xae, 0xa5, 0xfe, 0x9e, 0x96, 0x65, 0x81, 0x8c } }
+
 [PcdsFixedAtBuild, PcdsPatchableInModule]
   ## Samsung/Exynos USI UART used as the debug console (MMIO, 32-bit accesses).
+  #  gs201.dtsi: serial_0: uart@10A00000, "samsung,usi-serial-v2",
+  #  "samsung,dbg-uart-ch", reg-io-width = <4>; bootargs use
+  #  earlycon=exynos4210,mmio32,0x10A00000 console=ttySAC0,115200n8.
   gTensorG2PkgTokenSpaceGuid.PcdExynosUartBase|0x10A00000|UINT64|0x00000001
   ## UART reference clock in Hz. 0 = leave the baud divisor as programmed by
   #  the previous boot stage (recommended: ABL already configured the UART).
   gTensorG2PkgTokenSpaceGuid.PcdExynosUartClockHz|0|UINT32|0x00000002
   gTensorG2PkgTokenSpaceGuid.PcdExynosUartBaudRate|115200|UINT32|0x00000003
+  ## Depth of the UART TX/RX FIFOs in bytes (gs201.dtsi serial_0:
+  #  samsung,fifo-size = <256>; gs101.dtsi serial_0: samsung,uart-fifosize = <256>).
+  gTensorG2PkgTokenSpaceGuid.PcdExynosUartFifoSize|256|UINT32|0x00000004
+  ## TRUE if the UART sits inside a USI v2 wrapper whose USI_CON/USI_OPTION
+  #  registers live at UART base + 0xC4/0xC8 (gs101.dtsi: usi@10a000c0 wraps
+  #  serial@10a00000; gs201.dtsi: "samsung,usi-serial-v2"). The library only
+  #  ever clears USI_CON.RESET if it finds it set.
+  gTensorG2PkgTokenSpaceGuid.PcdExynosUartHasUsiV2|TRUE|BOOLEAN|0x00000005
 
   ## Exynos watchdog (WTCON/WTDAT/WTCNT/WTCLRINT) of the boot cluster.
+  #  gs201.dtsi: watchdog_cl0@10060000 ("google,gs201-cl0-wdt").
   gTensorG2PkgTokenSpaceGuid.PcdExynosWdtBase|0x10060000|UINT64|0x00000010
   ## Watchdog policy at DXE entry: 0 = leave alone, 1 = disable, 2 = keep
   #  running and service it from a periodic timer event.
   gTensorG2PkgTokenSpaceGuid.PcdExynosWdtPolicy|1|UINT8|0x00000011
+  ## Second (big cluster, "multistage"/FIQ-debug) watchdog instance. The same
+  #  policy is applied to it. 0 = ignore.
+  #  gs201.dtsi: watchdog_cl1@10070000 ("google,gs201-cl1-wdt").
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtCl1Base|0x10070000|UINT64|0x00000012
+  ## Watchdog source clock (OSCCLK). gs201.dtsi: watchdog clocks = <OSCCLK>,
+  #  ext_24_5m clock-frequency = <24576000>.
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtClockHz|24576000|UINT32|0x00000013
+  ## Service period in milliseconds for policy 2. 0 = derive from the
+  #  programmed timeout (a quarter of it, clamped to [100 ms, 5 s]).
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtServicePeriodMs|0|UINT32|0x00000014
+  ## PMU_ALIVE base, used READ-ONLY by the watchdog driver to log the
+  #  CLUSTERx_NONCPU_OUT / CLUSTERx_NONCPU_INT_EN / RST_STAT bits that gate the
+  #  watchdog. Writes need an EL3 SMC on Tensor and are never done.
+  #  0 = do not touch the PMU. The platform must map this region as device
+  #  memory if non-zero. gs201.dtsi: system-controller@18060000.
+  gTensorG2PkgTokenSpaceGuid.PcdExynosPmuBase|0x18060000|UINT64|0x00000015
 
   ## UFS host controller (Exynos UFSHCI + vendor regions).
+  #  gs201-ufs.dtsi: ufs@0x14700000 reg <0x14700000 0x200> /* HCI standard */.
   gTensorG2PkgTokenSpaceGuid.PcdUfsHciBase|0x14700000|UINT64|0x00000020
   gTensorG2PkgTokenSpaceGuid.PcdUfsHciSize|0x00000200|UINT32|0x00000021
+  ## Exynos vendor-specific HCI registers ("Vendor specificed" region,
+  #  gs201-ufs.dtsi reg <0x14701100 0x200>).
+  gTensorG2PkgTokenSpaceGuid.PcdUfsVendorBase|0x14701100|UINT64|0x00000022
+  ## SYSREG_HSI2 (gs201-ufs.dtsi: system-controller@14420000,
+  #  ufs-iocc { offset = <0x710>; mask = <0x3>; val = <0x3>; }). Only touched
+  #  when PcdUfsDmaCoherent is TRUE.
+  gTensorG2PkgTokenSpaceGuid.PcdUfsSysregHsi2Base|0x14420000|UINT64|0x00000023
+  ## TRUE: enable UFS IO coherency in SYSREG_HSI2 and register the controller
+  #  as DMA coherent (what Linux does, gs201-ufs.dtsi has dma-coherent).
+  #  FALSE (default, safer until verified): register it as non-coherent so the
+  #  generic stack uses uncached/bounce buffers and does cache maintenance.
+  gTensorG2PkgTokenSpaceGuid.PcdUfsDmaCoherent|FALSE|BOOLEAN|0x00000024
+  ## TRUE: only register the controller if ABL left the UniPro link up
+  #  (HCE=1, HCS.DP=1, UTRLRDY/UTMRLRDY/UCRDY=1), and tell UfsPassThruDxe to
+  #  skip HCE re-enable and DME_LINKSTARTUP. A cold init needs the Samsung UFS
+  #  CAL / PHY tables, which are not implemented.
+  gTensorG2PkgTokenSpaceGuid.PcdUfsReuseBootloaderLink|TRUE|BOOLEAN|0x00000025
+  ## Experimental: if non-zero, program HCI_TXPRDT_ENTRY_SIZE /
+  #  HCI_RXPRDT_ENTRY_SIZE with this log2 value. Linux programs 12 (4 KiB) and
+  #  limits PRDT entries to 4 KiB; UfsPassThruDxe builds entries of up to
+  #  256 KiB (log2 = 18). Whether the hardware accepts 18 is UNKNOWN.
+  #  0 = leave whatever ABL programmed.
+  gTensorG2PkgTokenSpaceGuid.PcdUfsPrdtEntrySizeLog2|0|UINT8|0x00000026
+  ## TRUE: interpose on the UTRLDBR doorbell write so that the Exynos
+  #  HCI_UTRL_NEXUS_TYPE bit of the slot is set for SCSI COMMAND UPIUs and
+  #  cleared for NOP OUT / QUERY REQUEST UPIUs, like Linux does in
+  #  exynos_ufs_specify_nexus_t_xfer_req().
+  gTensorG2PkgTokenSpaceGuid.PcdUfsNexusTypeFixup|TRUE|BOOLEAN|0x00000027
+  ## Only with EDKII_UFS_HC_PLATFORM_PROTOCOL version 4 (see
+  #  Drivers/TensorG2UfsDxe/README.md): EDKII_UFS_HC_QUIRK_* flags to request
+  #  from UfsPassThruDxe. gs201 needs none of PRDT byte granularity (BIT0),
+  #  inverted list clear (BIT1) or OCS fatal-with-response (BIT2) because its
+  #  DT has "fixed-prdt-req_list-ocs"; a gs101 platform would use 0x7.
+  #  BIT3 (pre-transfer callback) is added automatically by
+  #  PcdUfsNexusTypeFixup.
+  gTensorG2PkgTokenSpaceGuid.PcdUfsHcQuirks|0x0|UINT32|0x00000028
+  ## Only with protocol version 4: maximum bytes per PRDT entry. Linux uses
+  #  4096 (max_segment_size = DATA_UNIT_SIZE) on every Exynos UFS host.
+  gTensorG2PkgTokenSpaceGuid.PcdUfsMaxDataLenPerPrd|4096|UINT32|0x00000029
+  ## Only with protocol version 4: PRDT entry stride in bytes. 0 = standard
+  #  16; 128 if FMP was switched to DESCTYPE 3 (not done by TensorG2Pkg).
+  gTensorG2PkgTokenSpaceGuid.PcdUfsPrdtEntrySize|0|UINT32|0x0000002A
 
 [PcdsFeatureFlag]
   ## Register the UFS controller as a non-discoverable device so that the

@@ -1,0 +1,58 @@
+## @file
+#  EXPERIMENTAL: expose the Google Tensor G2 (gs201) embedded UFS host
+#  controller to the generic MdeModulePkg UFS stack
+#  (NonDiscoverablePciDeviceDxe -> UfsPciHcDxe -> UfsPassThruDxe) and install
+#  an EDKII_UFS_HC_PLATFORM_PROTOCOL with the Exynos-specific hooks.
+#  See README.md in this directory for the quirk analysis.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = TensorG2UfsDxe
+  FILE_GUID                      = 69C95931-D2F9-4301-9561-157B61CCD0B7
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = TensorG2UfsDxeInitialize
+
+[Sources]
+  TensorG2UfsDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  IoLib
+  NonDiscoverableDeviceRegistrationLib
+  PcdLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Protocols]
+  gEdkiiUfsHcPlatformProtocolGuid                   ## PRODUCES
+
+[FeaturePcd]
+  gTensorG2PkgTokenSpaceGuid.PcdEnableUfs           ## CONSUMES
+
+[Pcd]
+  gTensorG2PkgTokenSpaceGuid.PcdUfsHciBase              ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdUfsHciSize              ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdUfsVendorBase           ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdUfsSysregHsi2Base       ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdUfsDmaCoherent          ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdUfsReuseBootloaderLink  ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdUfsPrdtEntrySizeLog2    ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdUfsNexusTypeFixup       ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdUfsHcQuirks             ## SOMETIMES_CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdUfsMaxDataLenPerPrd     ## SOMETIMES_CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdUfsPrdtEntrySize        ## SOMETIMES_CONSUMES
+
+[Depex]
+  TRUE

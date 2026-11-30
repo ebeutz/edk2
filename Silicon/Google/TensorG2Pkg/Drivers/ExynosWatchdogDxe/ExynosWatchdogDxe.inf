@@ -1,0 +1,46 @@
+## @file
+#  Early DXE driver that applies PcdExynosWdtPolicy to the Exynos watchdogs
+#  of Google Tensor G2 (gs201): leave, disable, or service periodically.
+#  It does NOT produce the EFI watchdog timer architectural protocol.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = ExynosWatchdogDxe
+  FILE_GUID                      = 8E0CCA0D-7BD5-4C17-84FC-61CABE26F0A9
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  ENTRY_POINT                    = ExynosWatchdogDxeInitialize
+
+[Sources]
+  ExynosWatchdogDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+
+[LibraryClasses]
+  DebugLib
+  ExynosWdtLib
+  IoLib
+  PcdLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+
+[Guids]
+  gEfiEventExitBootServicesGuid                    ## SOMETIMES_CONSUMES ## Event
+
+[Pcd]
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtBase              ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtCl1Base           ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtPolicy            ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtClockHz           ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtServicePeriodMs   ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdExynosPmuBase              ## CONSUMES
+
+[Depex]
+  TRUE

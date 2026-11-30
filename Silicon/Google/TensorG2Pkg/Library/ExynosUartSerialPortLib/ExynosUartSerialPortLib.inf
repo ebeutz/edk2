@@ -1,0 +1,35 @@
+## @file
+#  SerialPortLib for the Samsung/Exynos USI UART found on Google Tensor G2
+#  (gs201). BASE library with no global state: usable from SEC/PrePi with
+#  the MMU off as well as from DXE/runtime.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = ExynosUartSerialPortLib
+  FILE_GUID                      = B5E4FC5A-946B-4E61-B258-A23813207294
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = SerialPortLib
+
+[Sources]
+  ExynosUartSerialPortLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+
+[LibraryClasses]
+  IoLib
+  PcdLib
+
+[Pcd]
+  gTensorG2PkgTokenSpaceGuid.PcdExynosUartBase       ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdExynosUartClockHz    ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdExynosUartBaudRate   ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdExynosUartFifoSize   ## CONSUMES
+  gTensorG2PkgTokenSpaceGuid.PcdExynosUartHasUsiV2   ## CONSUMES
