@@ -1,0 +1,42 @@
+## @file
+#  Google Tensor G2 (gs201) silicon support package.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  DEC_SPECIFICATION              = 0x00010005
+  PACKAGE_NAME                   = TensorG2Pkg
+  PACKAGE_GUID                   = C2D90F86-54A3-4BA1-9F30-0F86AF57FDF8
+  PACKAGE_VERSION                = 0.1
+
+[Includes]
+  Include
+
+[Guids]
+  gTensorG2PkgTokenSpaceGuid     = { 0xac31f218, 0x2969, 0x498f, { 0x89, 0x60, 0x0e, 0x9a, 0x88, 0x2d, 0x19, 0x75 } }
+
+[PcdsFixedAtBuild, PcdsPatchableInModule]
+  ## Samsung/Exynos USI UART used as the debug console (MMIO, 32-bit accesses).
+  gTensorG2PkgTokenSpaceGuid.PcdExynosUartBase|0x10A00000|UINT64|0x00000001
+  ## UART reference clock in Hz. 0 = leave the baud divisor as programmed by
+  #  the previous boot stage (recommended: ABL already configured the UART).
+  gTensorG2PkgTokenSpaceGuid.PcdExynosUartClockHz|0|UINT32|0x00000002
+  gTensorG2PkgTokenSpaceGuid.PcdExynosUartBaudRate|115200|UINT32|0x00000003
+
+  ## Exynos watchdog (WTCON/WTDAT/WTCNT/WTCLRINT) of the boot cluster.
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtBase|0x10060000|UINT64|0x00000010
+  ## Watchdog policy at DXE entry: 0 = leave alone, 1 = disable, 2 = keep
+  #  running and service it from a periodic timer event.
+  gTensorG2PkgTokenSpaceGuid.PcdExynosWdtPolicy|1|UINT8|0x00000011
+
+  ## UFS host controller (Exynos UFSHCI + vendor regions).
+  gTensorG2PkgTokenSpaceGuid.PcdUfsHciBase|0x14700000|UINT64|0x00000020
+  gTensorG2PkgTokenSpaceGuid.PcdUfsHciSize|0x00000200|UINT32|0x00000021
+
+[PcdsFeatureFlag]
+  ## Register the UFS controller as a non-discoverable device so that the
+  #  generic UfsPciHcDxe/UfsPassThruDxe stack can attach (experimental).
+  gTensorG2PkgTokenSpaceGuid.PcdEnableUfs|FALSE|BOOLEAN|0x00000030
