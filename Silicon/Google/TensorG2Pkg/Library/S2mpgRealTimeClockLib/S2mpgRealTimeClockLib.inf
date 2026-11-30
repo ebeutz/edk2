@@ -1,0 +1,37 @@
+## @file
+#  RealTimeClockLib for the Samsung S2MPG12 PMIC RTC (Google Tensor G2,
+#  Pixel 7a), accessed through ACPM at boot time only. At runtime GetTime is
+#  served from a cached base plus the generic timer and SetTime returns
+#  EFI_UNSUPPORTED. Consumed by EmbeddedPkg/RealTimeClockRuntimeDxe.
+#  Not verified on hardware; see Library/ExynosAcpmLib/README.md.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = S2mpgRealTimeClockLib
+  FILE_GUID                      = 14709C9F-6852-449F-8F29-158E99930D4B
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 0.1
+  LIBRARY_CLASS                  = RealTimeClockLib|DXE_RUNTIME_DRIVER
+
+[Sources]
+  S2mpgRealTimeClockLib.c
+
+[Packages]
+  EmbeddedPkg/EmbeddedPkg.dec
+  MdePkg/MdePkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  ExynosAcpmLib
+  TimeBaseLib
+  TimerLib
+  UefiBootServicesTableLib
+  UefiRuntimeLib

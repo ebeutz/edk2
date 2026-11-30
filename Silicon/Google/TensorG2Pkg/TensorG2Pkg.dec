@@ -26,6 +26,8 @@
 [LibraryClasses]
   ##  @libraryclass  Exynos watchdog helpers (BASE, usable from PrePi and DXE).
   ExynosWdtLib|Include/Library/ExynosWdtLib.h
+  ExynosAcpmLib|Include/Library/ExynosAcpmLib.h
+  S2mpgPowerKeyLib|Include/Library/S2mpgPowerKeyLib.h
 
 [Guids]
   gTensorG2PkgTokenSpaceGuid     = { 0xac31f218, 0x2969, 0x498f, { 0x89, 0x60, 0x0e, 0x9a, 0x88, 0x2d, 0x19, 0x75 } }

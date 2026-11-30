@@ -1,0 +1,32 @@
+## @file
+#  Polling-mode ACPM IPC client (APM firmware) for PMIC access on Google
+#  Tensor G2 (gs201). BASE library for DXE / DXE runtime drivers, boot time
+#  only: after ExitBootServices the OS owns ACPM.
+#  See README.md. Not verified on hardware.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = ExynosAcpmLib
+  FILE_GUID                      = 39ABBDEF-CFD9-461B-A024-0A3B858A5F14
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 0.1
+  LIBRARY_CLASS                  = ExynosAcpmLib
+
+[Sources]
+  ExynosAcpmInternal.h
+  ExynosAcpmLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  IoLib
+  TimerLib

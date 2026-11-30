@@ -1,0 +1,30 @@
+## @file
+#  Power key state for Google Tensor G2 (Pixel 7a): S2MPG12 STATUS1.PWRON
+#  over ACPM (default) or AP GPIO gpa10-0. Read-only. Boot time only.
+#  Not verified on hardware; see Library/ExynosAcpmLib/README.md.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = S2mpgPowerKeyLib
+  FILE_GUID                      = FA6BAC50-7E56-4076-A49F-4F801A061C8C
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 0.1
+  LIBRARY_CLASS                  = S2mpgPowerKeyLib
+
+[Sources]
+  S2mpgPowerKeyLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  ExynosAcpmLib
+  IoLib
