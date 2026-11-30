@@ -1,9 +1,9 @@
 ## @file
 #  EXPERIMENTAL: Synopsys DWC3 peripheral-mode driver for Google Tensor G2
-#  (gs201) producing EmbeddedPkg's USB_DEVICE_PROTOCOL (for
-#  AndroidFastbootTransportUsbDxe). High-Speed, EP0 + one bulk IN/OUT pair,
-#  polled. Mutually exclusive with TensorG2UsbDxe (host mode).
-#  See ../TensorG2UsbDxe/README.md. Not tested on hardware.
+#  (gs201) producing EFI_USBFN_IO_PROTOCOL (UEFI USB Function I/O), e.g. for
+#  a USB mass storage application. High-Speed, bulk endpoints, polled from
+#  EventHandler(). Mutually exclusive with TensorG2UsbDxe (host mode).
+#  See README.md. Not tested on hardware.
 #
 #  Copyright (c) 2026, The EDK II contributors. All rights reserved.
 #  SPDX-License-Identifier: BSD-2-Clause-Patent
@@ -15,7 +15,7 @@
   BASE_NAME                      = Dwc3UsbDeviceDxe
   FILE_GUID                      = F4690D5B-403F-4BAF-ACF5-5C9F2FA1A8A6
   MODULE_TYPE                    = DXE_DRIVER
-  VERSION_STRING                 = 0.1
+  VERSION_STRING                 = 0.2
   ENTRY_POINT                    = Dwc3UsbDeviceDxeInitialize
 
 [Sources]
@@ -31,13 +31,18 @@
   BaseMemoryLib
   DebugLib
   DmaLib
+  FdtLib
+  HobLib
   IoLib
   MemoryAllocationLib
   UefiBootServicesTableLib
   UefiDriverEntryPoint
 
 [Protocols]
-  gUsbDeviceProtocolGuid                            ## PRODUCES
+  gEfiUsbFunctionIoProtocolGuid                     ## PRODUCES
+
+[Guids]
+  gFdtHobGuid                                       ## SOMETIMES_CONSUMES ## HOB
 
 [Depex]
   TRUE

@@ -65,12 +65,14 @@
 
 !if $(ENABLE_USB_DEVICE) == TRUE
   #
-  # EXPERIMENTAL: DWC3 peripheral mode producing USB_DEVICE_PROTOCOL for the
-  # EmbeddedPkg Android fastboot USB transport.
+  # EXPERIMENTAL: DWC3 peripheral mode producing EFI_USBFN_IO_PROTOCOL (USB
+  # function I/O) for a device-side class application such as USB mass
+  # storage. Needs a HobLib for DXE drivers from the platform.
   #
   Silicon/Google/TensorG2Pkg/Drivers/Dwc3UsbDeviceDxe/Dwc3UsbDeviceDxe.inf {
     <LibraryClasses>
       DmaLib|EmbeddedPkg/Library/NonCoherentDmaLib/NonCoherentDmaLib.inf
       DxeServicesTableLib|MdePkg/Library/DxeServicesTableLib/DxeServicesTableLib.inf
+      FdtLib|MdePkg/Library/BaseFdtLib/BaseFdtLib.inf
   }
 !endif

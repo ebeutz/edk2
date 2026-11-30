@@ -96,13 +96,15 @@
   }
 
   #
-  # EXPERIMENTAL DWC3 device mode (USB_DEVICE_PROTOCOL for fastboot);
-  # mutually exclusive with TensorG2UsbDxe in a platform build.
+  # EXPERIMENTAL DWC3 device mode (EFI_USBFN_IO_PROTOCOL); mutually
+  # exclusive with TensorG2UsbDxe in a platform build.
   #
   Silicon/Google/TensorG2Pkg/Drivers/Dwc3UsbDeviceDxe/Dwc3UsbDeviceDxe.inf {
     <LibraryClasses>
       DmaLib|EmbeddedPkg/Library/NonCoherentDmaLib/NonCoherentDmaLib.inf
       DxeServicesTableLib|MdePkg/Library/DxeServicesTableLib/DxeServicesTableLib.inf
+      FdtLib|MdePkg/Library/BaseFdtLib/BaseFdtLib.inf
+      HobLib|MdePkg/Library/DxeHobLib/DxeHobLib.inf
   }
 
   #

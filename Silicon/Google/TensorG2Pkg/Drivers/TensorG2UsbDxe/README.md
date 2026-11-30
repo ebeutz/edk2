@@ -95,52 +95,55 @@ SuperSpeed is disabled by default. Two reasons:
 
 USB 3 devices fall back to High-Speed.
 
-## Dwc3UsbDeviceDxe: device mode for fastboot
+## Dwc3UsbDeviceDxe: device mode (EFI_USBFN_IO_PROTOCOL)
 
-It produces EmbeddedPkg's `USB_DEVICE_PROTOCOL`.
+This driver produces the standard UEFI `EFI_USBFN_IO_PROTOCOL` (USB Function
+I/O). A device-side class application uses it, for example the Pixel 7a USB
+mass storage app (`Platform/Google/Pixel7aPkg/Application/UsbMassStorageApp`),
+which exposes UFS to a PC. Fastboot and EmbeddedPkg's `USB_DEVICE_PROTOCOL`
+are no longer supported. The full contract is in
+[`../Dwc3UsbDeviceDxe/README.md`](../Dwc3UsbDeviceDxe/README.md).
 
-- **At load:** it stops ABL's controller and detaches its event buffers
-  (the same steps as host step 2). Then it installs the protocol.
-- **On `Start()`:**
-  - Device-side soft reset.
+- **At load:** stops ABL's controller and detaches its event buffers (the
+  same steps as host step 2), then installs the protocol. It does not depend
+  on TensorG2UsbDxe.
+- **`StartController`:**
+  - device-side soft reset;
   - USBCON device settings: `FORCE_BVALID`, `FORCE_VBUSVALID` and
-    `VBUSVLDEXT(SEL)`, which match what ABL and the downstream PHY driver
-    program.
-  - Event buffer 0 polled with the interrupt masked; `DCFG` set to
-    High-Speed.
-  - EP0 bring-up: `DEPSTARTCFG`, then `DEPCFG` and `DEPXFERCFG` on
-    physical endpoints 0 and 1.
-  - A SETUP TRB is armed, then `RUN_STOP` is set.
-- **Polling:** a 1 ms timer at TPL_CALLBACK drains the events.
-- **EP0:**
-  - Standard requests are handled (GET_DESCRIPTOR device, config, string 0
-    and qualifier; SET_ADDRESS; SET/GET_CONFIGURATION; GET_STATUS;
-    SET/GET_INTERFACE; ENDPOINT_HALT).
-  - Everything else gets a stall, as do OUT data stages.
-  - Status phases start on `XferNotReady(Control Status)`.
-  - A ZLP is added when the IN reply is shorter than wLength and ends on a
-    packet boundary.
-- **Bulk endpoints:** one bulk IN and one bulk OUT, taken from
-  configuration 1.
-  - Each transfer is a single TRB with LST set, through uncached DmaLib
-    bounce buffers.
-  - OUT transfers are one packet while a command is expected.
-  - After a received `download:%08x`, OUT transfers are sized to the
-    announced byte count (at most 1 MiB each). This handles a download
-    that ends on a 512-byte boundary with no ZLP from the host.
-- **Not supported:**
-  - SuperSpeed and LPM.
-  - Sending a ZLP after a bulk IN that is an exact multiple of 512 bytes.
-  - More than one endpoint pair.
-  - Interrupts.
+    `VBUSVLDEXT(SEL)`, matching what ABL and the downstream PHY driver
+    program;
+  - event buffer 0, interrupt masked;
+  - `DCFG` set to High-Speed with no LPM;
+  - EP0 bring-up: `DEPSTARTCFG`, then `DEPCFG`/`DEPXFERCFG` on physical
+    endpoints 0 and 1.
 
-Do not build this driver together with TensorG2UsbDxe; both drivers take
-over the same controller. Two more requirements:
-- The platform must list Dwc3UsbDeviceDxe **before**
-  FastbootTransportUsbDxe in the FDF. The transport looks up the protocol
-  once, at load.
-- AndroidFastbootApp also needs a `FASTBOOT_PLATFORM_PROTOCOL` producer,
-  which is not part of this work.
+  The port stays disconnected.
+- **`ConfigureEnableEndpoints`:** keeps a copy of the caller's descriptors,
+  arms SETUP and sets `RUN_STOP`.
+- **Host `SET_CONFIGURATION`:** `DEPSTARTCFG`, `DEPCFG` and `DEPXFERCFG` for
+  the bulk endpoints of the selected configuration.
+- **Polling:** there is no timer and no interrupt. Events are drained in
+  `EventHandler()`, which returns one message per call.
+- **EP0:**
+  - The driver answers the chapter 9 standard requests itself, including
+    strings from `GetDeviceInfo` and the device qualifier.
+  - Class and vendor requests go to the caller as `EfiUsbMsgSetupPacket`.
+    The caller answers with `Transfer` on EP0, or a stall.
+  - The status stage of a device-to-host request runs automatically. A
+    no-data or host-to-device request waits for the caller's
+    `Transfer(0, Tx, 0)`.
+- **Bulk:**
+  - One transfer per endpoint, of up to 16 MiB. Each transfer is a short
+    chain of TRBs (`CHN` … `LST|IOC`) plus, when needed, a padding TRB for
+    OUT or a ZLP TRB for IN.
+  - Completes on a short packet or on full length.
+  - Buffers from `AllocateTransferBuffer` are uncached and used directly.
+    Other buffers go through `DmaMap`.
+- **Not supported:** SuperSpeed, LPM/BOS, interrupt and isochronous
+  endpoints, interrupts. `DetectPort` cannot tell SDP from CDP.
+
+Do not build this driver together with TensorG2UsbDxe; both take over the
+same controller.
 
 ## Platform integration
 
@@ -173,13 +176,14 @@ Device (`ENABLE_USB_DEVICE`, mutually exclusive with host):
   Silicon/Google/TensorG2Pkg/Drivers/Dwc3UsbDeviceDxe/Dwc3UsbDeviceDxe.inf {
     <LibraryClasses>
       DmaLib|EmbeddedPkg/Library/NonCoherentDmaLib/NonCoherentDmaLib.inf
+      DxeServicesTableLib|MdePkg/Library/DxeServicesTableLib/DxeServicesTableLib.inf
+      FdtLib|MdePkg/Library/BaseFdtLib/BaseFdtLib.inf
   }
-  EmbeddedPkg/Drivers/AndroidFastbootTransportUsbDxe/FastbootTransportUsbDxe.inf
-  EmbeddedPkg/Application/AndroidFastboot/AndroidFastbootApp.inf
+  # plus a UsbFnIo consumer, e.g.
+  Platform/Google/Pixel7aPkg/Application/UsbMassStorageApp/UsbMassStorageApp.inf
 ```
-The host `fastboot` tool matches the interface class (0xFF/0x42/0x03), so
-the EmbeddedPkg default VID/PID (`0xF00D`/`0xBEEF`) work. A platform can set
-`PcdAndroidFastbootUsbVendorId`/`ProductId` if it has IDs of its own.
+`TensorG2.dsc.inc` already contains the driver block. The platform must
+provide a DXE `HobLib`. The serial number comes from the `gFdtHobGuid` DTB.
 
 ## Constants that should become PCDs
 
@@ -196,7 +200,7 @@ work could not edit the DEC. They should move to `TensorG2Pkg.dec`:
 | `PcdUsbVbusSettleUs` | UINT32 | 100000 |
 | `PcdUsbVbusRetryPeriodMs` | UINT32 | 1000 |
 | `PcdUsbRestoreDeviceModeOnExit` | BOOLEAN | TRUE |
-| `PcdUsbDevicePollPeriodUs` | UINT32 | 1000 |
+| `PcdUsbDeviceVendorId` / `PcdUsbDeviceProductId` | UINT16 | `0x0525` / `0xA4A5` (Linux File-backed Storage Gadget, development use) |
 
 ## Untested and open risks
 

@@ -22,8 +22,7 @@
 
 !if $(ENABLE_USB_DEVICE) == TRUE
   #
-  # Must be dispatched before FastbootTransportUsbDxe, which looks up
-  # USB_DEVICE_PROTOCOL only once when it loads.
+  # Produces EFI_USBFN_IO_PROTOCOL; consumers locate it when they start.
   #
   INF Silicon/Google/TensorG2Pkg/Drivers/Dwc3UsbDeviceDxe/Dwc3UsbDeviceDxe.inf
 !endif
