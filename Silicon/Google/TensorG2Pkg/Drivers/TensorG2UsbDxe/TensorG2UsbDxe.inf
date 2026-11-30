@@ -1,0 +1,44 @@
+## @file
+#  EXPERIMENTAL: switch the Google Tensor G2 (gs201) DWC3 USB controller,
+#  left in device mode by ABL, into host mode, source VBUS through
+#  TENSOR_G2_USB_VBUS_PROTOCOL when available, and register its xHCI
+#  register window as a non-discoverable XHCI device for the generic
+#  NonDiscoverablePciDeviceDxe -> XhciDxe -> UsbBusDxe stack.
+#  See README.md in this directory. Not tested on hardware.
+#
+#  Copyright (c) 2026, The EDK II contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+#
+##
+
+[Defines]
+  INF_VERSION                    = 0x0001001B
+  BASE_NAME                      = TensorG2UsbDxe
+  FILE_GUID                      = EEF292F5-FBDB-47BE-A80C-0C87B1447442
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 0.1
+  ENTRY_POINT                    = TensorG2UsbDxeInitialize
+
+[Sources]
+  TensorG2Usb.h
+  TensorG2UsbDxe.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  Silicon/Google/TensorG2Pkg/TensorG2Pkg.dec
+
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  IoLib
+  NonDiscoverableDeviceRegistrationLib
+  UefiBootServicesTableLib
+  UefiDriverEntryPoint
+  UefiLib
+
+[Protocols]
+  gTensorG2UsbVbusProtocolGuid                      ## SOMETIMES_CONSUMES
+
+[Depex]
+  TRUE

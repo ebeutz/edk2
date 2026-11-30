@@ -4,7 +4,9 @@
 #  NOTE: SerialPortLib is NOT set here; the platform DSC chooses it, e.g.
 #    SerialPortLib|Silicon/Google/TensorG2Pkg/Library/ExynosUartSerialPortLib/ExynosUartSerialPortLib.inf
 #
-#  Expects the includer to define ENABLE_UFS (TRUE/FALSE) before the include.
+#  Expects the includer to define ENABLE_UFS, ENABLE_USB_HOST and
+#  ENABLE_USB_DEVICE (TRUE/FALSE) before the include. USB host and device
+#  mode are mutually exclusive (both take over the same DWC3 controller).
 #
 #  SPDX-License-Identifier: BSD-2-Clause-Patent
 ##
@@ -33,5 +35,33 @@
   Silicon/Google/TensorG2Pkg/Drivers/TensorG2UfsDxe/TensorG2UfsDxe.inf {
     <LibraryClasses>
       NonDiscoverableDeviceRegistrationLib|MdeModulePkg/Library/NonDiscoverableDeviceRegistrationLib/NonDiscoverableDeviceRegistrationLib.inf
+  }
+!endif
+
+!if $(ENABLE_USB_HOST) == TRUE && $(ENABLE_USB_DEVICE) == TRUE
+  !error "ENABLE_USB_HOST and ENABLE_USB_DEVICE are mutually exclusive"
+!endif
+
+!if $(ENABLE_USB_HOST) == TRUE
+  #
+  # EXPERIMENTAL: switches the DWC3 into host mode and registers its xHCI as
+  # a non-discoverable device. The platform adds NonDiscoverablePciDeviceDxe,
+  # XhciDxe, UsbBusDxe and the USB class drivers.
+  #
+  Silicon/Google/TensorG2Pkg/Drivers/TensorG2UsbDxe/TensorG2UsbDxe.inf {
+    <LibraryClasses>
+      NonDiscoverableDeviceRegistrationLib|MdeModulePkg/Library/NonDiscoverableDeviceRegistrationLib/NonDiscoverableDeviceRegistrationLib.inf
+  }
+!endif
+
+!if $(ENABLE_USB_DEVICE) == TRUE
+  #
+  # EXPERIMENTAL: DWC3 peripheral mode producing USB_DEVICE_PROTOCOL for the
+  # EmbeddedPkg Android fastboot USB transport.
+  #
+  Silicon/Google/TensorG2Pkg/Drivers/Dwc3UsbDeviceDxe/Dwc3UsbDeviceDxe.inf {
+    <LibraryClasses>
+      DmaLib|EmbeddedPkg/Library/NonCoherentDmaLib/NonCoherentDmaLib.inf
+      DxeServicesTableLib|MdePkg/Library/DxeServicesTableLib/DxeServicesTableLib.inf
   }
 !endif

@@ -14,3 +14,15 @@
 !if $(ENABLE_UFS) == TRUE
   INF Silicon/Google/TensorG2Pkg/Drivers/TensorG2UfsDxe/TensorG2UfsDxe.inf
 !endif
+
+!if $(ENABLE_USB_HOST) == TRUE
+  INF Silicon/Google/TensorG2Pkg/Drivers/TensorG2UsbDxe/TensorG2UsbDxe.inf
+!endif
+
+!if $(ENABLE_USB_DEVICE) == TRUE
+  #
+  # Must be dispatched before FastbootTransportUsbDxe, which looks up
+  # USB_DEVICE_PROTOCOL only once when it loads.
+  #
+  INF Silicon/Google/TensorG2Pkg/Drivers/Dwc3UsbDeviceDxe/Dwc3UsbDeviceDxe.inf
+!endif
