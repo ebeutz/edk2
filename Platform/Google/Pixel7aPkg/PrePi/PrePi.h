@@ -99,6 +99,9 @@ typedef struct {
   UINT32                  FbPixelsPerScanLine;
   UINT32                  FbPixelFormat;
   UINT32                  FbSource;
+  UINTN                   FbDtSkipped;         // unusable simple-framebuffer nodes
+  CONST CHAR8             *FbRejected;         // why no framebuffer is used
+  PREPI_RANGE             FbRejectedRange;
 
   //
   // Results.

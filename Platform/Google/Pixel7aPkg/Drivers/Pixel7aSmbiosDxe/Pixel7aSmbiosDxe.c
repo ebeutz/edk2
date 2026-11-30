@@ -203,7 +203,9 @@ GetCpuCount (
         }
 
         Prop = FdtGetProp (mFdt, Node, "status", &Len);
-        if ((Prop != NULL) && (AsciiStrCmp (Prop, "disabled") == 0)) {
+        if ((Prop != NULL) && (Len > 0) &&
+            (AsciiStrCmp (Prop, "okay") != 0) && (AsciiStrCmp (Prop, "ok") != 0))
+        {
           continue;
         }
 

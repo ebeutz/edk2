@@ -13,6 +13,13 @@
 #
 ##
 
+#
+# NOTE: the arm64 Image header below hard-codes image_size (= FD_SIZE) and
+# the code1 branch to the start of FVMAIN_COMPACT (= FD_HEADER_SIZE).
+# Pixel7a.dsc refuses to build if those defines change (see the guard next
+# to their definition); update the header bytes together with them.
+#
+
 [FD.PIXEL7A]
 BaseAddress   = 0x00000000|gArmTokenSpaceGuid.PcdFdBaseAddress  # relocated at runtime
 Size          = $(FD_SIZE)|gArmTokenSpaceGuid.PcdFdSize

@@ -383,7 +383,45 @@ TranslateAddress (
 }
 
 /**
+  Read a mandatory single-cell property of a node.
+
+  @param[in]  Fdt    Device tree.
+  @param[in]  Node   Node offset.
+  @param[in]  Name   Property name.
+  @param[out] Value  Value.
+
+  @retval TRUE  Present and exactly one cell long.
+**/
+STATIC
+BOOLEAN
+GetCellProp (
+  IN  CONST VOID   *Fdt,
+  IN  INT32        Node,
+  IN  CONST CHAR8  *Name,
+  OUT INT32        *Value
+  )
+{
+  CONST UINT32  *Prop;
+  INT32         Len;
+
+  Prop = FdtGetProp (Fdt, Node, Name, &Len);
+  if ((Prop == NULL) || (Len != sizeof (UINT32))) {
+    return FALSE;
+  }
+
+  *Value = (INT32)Fdt32ToCpu (Prop[0]);
+  return TRUE;
+}
+
+/**
   Parse every /reserved-memory child that has a reg property.
+
+  Like Linux (__reserved_mem_check_root()), /reserved-memory must carry its
+  own #address-cells and #size-cells, equal to the root ones; anything else
+  is fatal, because the children's reg tuples (and thus the location of
+  no-map carveouts) could not be decoded reliably. A no-map child whose reg
+  is empty, not a whole number of tuples, or has a zero size is fatal too.
+  Mapped/reusable children that are malformed are counted and skipped.
 
   @param[in] Fdt  Device tree.
 **/
@@ -397,30 +435,48 @@ ParseReservedMemory (
   INT32         Node;
   INT32         AddressCells;
   INT32         SizeCells;
-  INT32         RootCells;
+  INT32         RootAddressCells;
+  INT32         RootSizeCells;
   INT32         Len;
   INT32         RangesLen;
-  INT32         TupleCells;
+  INT32         TupleBytes;
   INT32         Offset;
   CONST UINT32  *Reg;
   CONST UINT32  *Ranges;
   UINT32        Kind;
   UINT64        Base;
   UINT64        Size;
-  BOOLEAN       Translated;
 
   Parent = FdtPathOffset (Fdt, "/reserved-memory");
   if (Parent < 0) {
     return;
   }
 
-  AddressCells = FdtAddressCells (Fdt, Parent);
-  SizeCells    = FdtSizeCells (Fdt, Parent);
-  RootCells    = FdtAddressCells (Fdt, 0);
-  Ranges       = FdtGetProp (Fdt, Parent, "ranges", &RangesLen);
-  if (Ranges == NULL) {
-    RangesLen = 0;
+  RootAddressCells = FdtAddressCells (Fdt, 0);
+  RootSizeCells    = FdtSizeCells (Fdt, 0);
+  if (!GetCellProp (Fdt, Parent, "#address-cells", &AddressCells) ||
+      !GetCellProp (Fdt, Parent, "#size-cells", &SizeCells))
+  {
+    PrePiFatal ("PrePi: /reserved-memory lacks #address-cells/#size-cells, cannot locate carveouts\n");
   }
+
+  if ((AddressCells != RootAddressCells) || (SizeCells != RootSizeCells) ||
+      (AddressCells < 1) || (AddressCells > 2) || (SizeCells < 1) || (SizeCells > 2))
+  {
+    PrePiFatal ("PrePi: /reserved-memory #address-cells/#size-cells differ from the root, cannot locate carveouts\n");
+  }
+
+  Ranges = FdtGetProp (Fdt, Parent, "ranges", &RangesLen);
+  if (Ranges == NULL) {
+    //
+    // Linux requires an (empty) ranges property; treat its absence as the
+    // identity mapping it stands for and remember the anomaly.
+    //
+    RangesLen = 0;
+    gLayout.RsvSkipped++;
+  }
+
+  TupleBytes = (AddressCells + SizeCells) * (INT32)sizeof (UINT32);
 
   FdtForEachSubnode (Node, Fdt, Parent) {
     if (FdtGetProp (Fdt, Node, "no-map", &Len) != NULL) {
@@ -443,44 +499,30 @@ ParseReservedMemory (
       continue;
     }
 
-    if ((AddressCells < 1) || (AddressCells > 2) || (SizeCells < 0) || (SizeCells > 2) ||
-        (RootCells < 1) || (RootCells > 2))
-    {
+    if ((Len <= 0) || ((Len % TupleBytes) != 0)) {
       if (Kind == RsvKindNoMap) {
-        PrePiFatal ("PrePi: cannot parse a no-map reserved-memory node\n");
+        PrePiFatal ("PrePi: malformed reg in a no-map reserved-memory node\n");
       }
 
+      //
+      // Use the complete tuples, remember that something was off.
+      //
       gLayout.RsvSkipped++;
-      continue;
     }
 
-    TupleCells = AddressCells + SizeCells;
-    if ((Len % (TupleCells * (INT32)sizeof (UINT32))) != 0) {
-      //
-      // Malformed: use the complete tuples, remember that something was off.
-      //
-      gLayout.RsvSkipped++;
-      if ((Len < TupleCells * (INT32)sizeof (UINT32)) && (Kind == RsvKindNoMap)) {
-        PrePiFatal ("PrePi: malformed no-map reserved-memory node\n");
+    for (Offset = 0; Offset + TupleBytes <= Len; Offset += TupleBytes) {
+      ReadCells (Reg + Offset / sizeof (UINT32), AddressCells, &Base);
+      ReadCells (Reg + Offset / sizeof (UINT32) + AddressCells, SizeCells, &Size);
+      if (Size == 0) {
+        if (Kind == RsvKindNoMap) {
+          PrePiFatal ("PrePi: zero-sized range in a no-map reserved-memory node\n");
+        }
+
+        gLayout.RsvSkipped++;
+        continue;
       }
-    }
 
-    for (Offset = 0;
-         (Offset + TupleCells) * (INT32)sizeof (UINT32) <= Len;
-         Offset += TupleCells)
-    {
-      ReadCells (Reg + Offset, AddressCells, &Base);
-      ReadCells (Reg + Offset + AddressCells, SizeCells, &Size);
-      Translated = TranslateAddress (
-                     Ranges,
-                     RangesLen,
-                     AddressCells,
-                     RootCells,
-                     SizeCells,
-                     Base,
-                     &Base
-                     );
-      if (!Translated) {
+      if (!TranslateAddress (Ranges, RangesLen, AddressCells, RootAddressCells, SizeCells, Base, &Base)) {
         //
         // No translation applies. Reserve the untranslated range as well as
         // we can and keep going.
@@ -600,12 +642,15 @@ GetFirstReg (
   @param[in]  Fdt   Device tree.
   @param[out] Size  Size of the framebuffer memory (from reg).
 
-  @retval  1  Found and usable; gLayout.Fb* filled in.
-  @retval  0  No node.
-  @retval -1  A node exists but cannot be used (unsupported format, ...).
+  All enabled simple-framebuffer nodes are tried in order; nodes that cannot
+  be used (no address, unsupported format, inconsistent geometry) are
+  counted in gLayout.FbDtSkipped and skipped.
+
+  @retval TRUE   Found a usable node; gLayout.Fb* filled in.
+  @retval FALSE  No usable node.
 **/
 STATIC
-INTN
+BOOLEAN
 FindDtFrameBuffer (
   IN  CONST VOID  *Fdt,
   OUT UINT64      *Size
@@ -632,11 +677,13 @@ FindDtFrameBuffer (
     if (!GetFirstReg (Fdt, Node, &Base, Size)) {
       Phandle = FdtGetProp (Fdt, Node, "memory-region", &Len);
       if ((Phandle == NULL) || (Len < 4)) {
+        gLayout.FbDtSkipped++;
         continue;
       }
 
       Target = FdtNodeOffsetByPhandle (Fdt, Fdt32ToCpu (Phandle[0]));
       if ((Target < 0) || !GetFirstReg (Fdt, Target, &Base, Size)) {
+        gLayout.FbDtSkipped++;
         continue;
       }
     }
@@ -647,7 +694,8 @@ FindDtFrameBuffer (
         !GetIntProp (Fdt, Node, "stride", &Stride) ||
         (Format == NULL) || (Len <= 0))
     {
-      return -1;
+      gLayout.FbDtSkipped++;
+      continue;
     }
 
     if ((AsciiStrnCmp (Format, "a8r8g8b8", Len) == 0) ||
@@ -659,13 +707,15 @@ FindDtFrameBuffer (
     {
       gLayout.FbPixelFormat = PixelRedGreenBlueReserved8BitPerColor;
     } else {
-      return -1;
+      gLayout.FbDtSkipped++;
+      continue;
     }
 
     if (((Stride % 4) != 0) || (Width == 0) || (Height == 0) ||
-        (Stride / 4 < Width) || (Width > MAX_UINT16) || (Height > MAX_UINT16))
+        (Stride / 4 < Width) || (Width > MAX_UINT16) || (Height > MAX_UINT16) || (Base == 0))
     {
-      return -1;
+      gLayout.FbDtSkipped++;
+      continue;
     }
 
     gLayout.FbBase              = Base;
@@ -673,10 +723,10 @@ FindDtFrameBuffer (
     gLayout.FbHeight            = (UINT32)Height;
     gLayout.FbPixelsPerScanLine = (UINT32)(Stride / 4);
     gLayout.FbSource            = 1;
-    return 1;
+    return TRUE;
   }
 
-  return 0;
+  return FALSE;
 }
 
 /**
@@ -690,28 +740,23 @@ ParseFrameBuffer (
   IN CONST VOID  *Fdt
   )
 {
-  INTN    Found;
-  UINT64  Size;
-  UINT64  Needed;
+  BOOLEAN  Found;
+  UINT64   Size;
+  UINT64   Needed;
+  UINTN    Index;
 
   if (!FixedPcdGetBool (PcdFrameBufferEnable)) {
     return;
   }
 
-  Found = 0;
+  Found = FALSE;
   Size  = 0;
   if (FixedPcdGetBool (PcdFrameBufferPreferDt)) {
     Found = FindDtFrameBuffer (Fdt, &Size);
-    if (Found < 0) {
-      //
-      // The DT describes a framebuffer we cannot drive; the PCD defaults are
-      // then most likely wrong as well, so do not touch any framebuffer.
-      //
-      return;
-    }
   }
 
-  if (Found == 0) {
+  if (!Found) {
+    Size                        = 0;
     gLayout.FbBase              = FixedPcdGet64 (PcdFrameBufferBase);
     gLayout.FbWidth             = FixedPcdGet32 (PcdFrameBufferWidth);
     gLayout.FbHeight            = FixedPcdGet32 (PcdFrameBufferHeight);
@@ -721,6 +766,7 @@ ParseFrameBuffer (
     if ((gLayout.FbPixelFormat != PixelRedGreenBlueReserved8BitPerColor) &&
         (gLayout.FbPixelFormat != PixelBlueGreenRedReserved8BitPerColor))
     {
+      gLayout.FbRejected = "unsupported PCD pixel format";
       return;
     }
   }
@@ -728,6 +774,7 @@ ParseFrameBuffer (
   if ((gLayout.FbBase == 0) || (gLayout.FbWidth == 0) || (gLayout.FbHeight == 0) ||
       (gLayout.FbPixelsPerScanLine < gLayout.FbWidth))
   {
+    gLayout.FbRejected = "invalid geometry";
     return;
   }
 
@@ -737,6 +784,32 @@ ParseFrameBuffer (
   }
 
   SetRange (&gLayout.FbRange, gLayout.FbBase, Size);
+
+  //
+  // Never map (Normal-NC) or cache-invalidate a range that could be secure:
+  // a framebuffer that overlaps a no-map carveout (other than one that is
+  // exactly the framebuffer) or the running image is not used at all.
+  //
+  for (Index = 0; Index < gLayout.RsvCount; Index++) {
+    if ((gLayout.Rsv[Index].Kind == RsvKindNoMap) &&
+        (gLayout.Rsv[Index].Base < gLayout.FbRange.End) &&
+        (gLayout.FbRange.Base < gLayout.Rsv[Index].End) &&
+        !((gLayout.Rsv[Index].Base == gLayout.FbRange.Base) &&
+          (gLayout.Rsv[Index].End == gLayout.FbRange.End)))
+    {
+      gLayout.FbRejected = "overlaps a no-map carveout";
+      break;
+    }
+  }
+
+  if ((gLayout.Fd.Base < gLayout.FbRange.End) && (gLayout.FbRange.Base < gLayout.Fd.End)) {
+    gLayout.FbRejected = "overlaps the firmware image";
+  }
+
+  if (gLayout.FbRejected != NULL) {
+    gLayout.FbRejectedRange = gLayout.FbRange;
+    ZeroMem (&gLayout.FbRange, sizeof (gLayout.FbRange));
+  }
 }
 
 /**

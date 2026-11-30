@@ -108,7 +108,7 @@ PrePi, so an idle firmware should not reset the phone.
 Platform/Google/Pixel7aPkg/Tools/build.sh -D QEMU_SIM=TRUE
 # QEMU's own DTB, firmware entered at EL2:
 qemu-system-aarch64 -M virt,gic-version=3,virtualization=on -cpu max -m 4G \
-    -nographic -kernel Build/Pixel7a/DEBUG_GCC/FV/PIXEL7A.fd
+    -nographic -kernel Build/Pixel7aQemu/DEBUG_GCC/FV/PIXEL7A.fd
 # Pixel-like carveouts (12 /reserved-memory nodes, /memreserve/), 2 NUMA
 # memory nodes, entered at EL2 or at EL1:
 Platform/Google/Pixel7aPkg/Tools/qemu/run-qemu.sh --test-dtb --numa
@@ -135,6 +135,19 @@ Verified results:
   at a different address than the PCD default, is used and reserved.
 * `QEMU_KEYS=TRUE`: simulated presses are picked up by ConSplitter. A long
   vol-up press and a vol-up+vol-down chord each produce Enter.
+* A DTB that lies *inside* a `no-map` carveout still boots to the Shell,
+  because the DTB is copied before the MMU is enabled.
+* A `/reserved-memory` node without `#size-cells` stops with
+  `PrePi: /reserved-memory lacks #address-cells/#size-cells, cannot locate
+  carveouts`.
+* A DT framebuffer that overlaps a `no-map` carveout is reported as `NOT
+  USED` and is not mapped. A `simple-framebuffer` node with an unsupported
+  format is skipped, and the PCD framebuffer is used instead.
+* Deliberate faults go through the PrePi vector table and are reported. One
+  was a `no-map` read after the MMU was enabled, at EL2; the other was a
+  `brk` before the HOB list existed, at EL1. Example output:
+  `*** PrePi: unexpected synchronous exception from current EL/SPx at EL2 ***`
+  followed by `ESR 0x96000006 (EC 0x25)  ELR 0x40213684  FAR 0x50000000 ...`.
 
 ## Boot and memory design
 
@@ -149,15 +162,31 @@ FV with PrePi and the LZMA-compressed DXE FV.
 
 `PrePi/AArch64/ModuleEntryPoint.S` does the following, in order:
 
-1. Checks the Image magic and that the load address is 4 KB aligned.
-2. Patches `PcdFdBaseAddress` / `PcdFvBaseAddress` and applies its own
+1. Masks interrupts and installs the PrePi exception vectors
+   (`AArch64/ExceptionVectors.S`) in VBAR_EL2 or VBAR_EL1. An unexpected
+   exception in PrePi, or in the DXE core before CpuDxe takes over, prints
+   ESR, ELR, FAR and SPSR on the debug console (framebuffer or serial) from
+   a private stack, then halts. Without this, the CPU would jump into the
+   boot loader's stale vector table.
+2. Normalises the exception-level state, like Linux `init_el2`:
+   * **At EL2:** `HCR_EL2` = RW | TGE (E2H = 0, no stage 2, no traps);
+     `SCTLR_EL2` = RES1 bits with only the I-cache bit kept (MMU, D-cache,
+     WXN, EE and alignment checks off); `CNTVOFF_EL2` = 0; `CNTHCTL_EL2`
+     gives EL1 access to the physical counter and timer.
+   * **At EL1:** `SCTLR_EL1.WXN/EE/E0E` are cleared.
+   * Only after this is FP/SIMD enabled (`ArmEnableVFP`), because the
+     `CPTR_EL2` layout depends on E2H.
+3. Checks the Image magic and that the load address is 4 KB aligned.
+4. Patches `PcdFdBaseAddress` / `PcdFvBaseAddress` and applies its own
    PE/COFF relocations, exactly as ArmVirtPkg does.
-3. Calls `PrePiDiscoverMemory (x0 = DTB, image base)` on the temporary
+5. Calls `PrePiDiscoverMemory (x0 = DTB, image base)` on the temporary
    stack, with the MMU off.
-4. Switches to the stack at the top of the chosen UEFI region.
+6. Switches to the stack at the top of the chosen UEFI region.
 
-Entry works at EL2 (pKVM, expected on the phone) and at EL1. At EL2,
-`HCR_EL2.TGE` is set and `E2H` is cleared before the MMU is configured.
+Entry works at EL2 (pKVM, expected on the phone) and at EL1.
+
+`Pixel7a.dsc` refuses to build if `FD_SIZE` or `FD_HEADER_SIZE` change
+without the Image header bytes in `Pixel7a.fdf` being updated.
 
 ### Memory discovery (`PrePi/MemoryLayout.c`)
 
@@ -169,25 +198,39 @@ never uses a fixed copy area, so DTBs of hundreds of KB are fine.
   `memory@...`) and every `reg` tuple in it, using the root
   `#address-cells` / `#size-cells`. Ranges are shrunk to page boundaries.
 * **`/memreserve/`**: treated as reserved (mapped).
-* **`/reserved-memory`**: every child with `reg`, using the node's own
-  `#address-cells` / `#size-cells` and its `ranges` translation.
+* **`/reserved-memory`**: every child with `reg`. As in Linux
+  (`__reserved_mem_check_root`), the node must have its own
+  `#address-cells` and `#size-cells`, equal to the root ones; otherwise
+  PrePi stops with a fatal message, because no-map carveouts could not be
+  located. Non-empty `ranges` are translated.
   * `no-map` children become **NoMap**.
   * `reusable` children become **Reusable** (CMA pools).
   * All other children become **Reserved**.
   * Carveouts are grown to page boundaries.
   * Children without `reg` (dynamically placed pools) are skipped.
   * `status = "disabled"` is ignored, so disabled entries are still honoured.
-  * A `no-map` entry that cannot be parsed is fatal, and so is overflowing
-    the 256-entry table: silently dropping a secure carveout could cause an
-    SError later.
+  * Some conditions are fatal, because silently dropping a secure carveout
+    could cause an SError later:
+    * a `no-map` child whose `reg` is empty, is not a whole number of
+      tuples, or contains a zero size;
+    * more carveouts than fit in the 256-entry table.
+  * Malformed mapped or reusable children are counted and skipped.
 * **Running image** (FD), **DTB**, and **initrd** (`/chosen
   linux,initrd-*`).
-* **Framebuffer**: a DT `simple-framebuffer` node (with `reg`, or with a
-  `memory-region` phandle) if one exists and `PcdFrameBufferPreferDt` is
-  set; otherwise the PCDs. On the Pixel 7 family the ABL framebuffer is
-  *not* in `/reserved-memory`, so UEFI reserves it itself.
-* **Peripheral window**: `PcdPeripheralWindowBase/Size`, 0 to 2 GB by
-  default.
+* **Framebuffer**: the first usable DT `simple-framebuffer` node (with
+  `reg`, or with a `memory-region` phandle) when `PcdFrameBufferPreferDt` is
+  set. Unusable nodes are skipped. If there is no usable node, the PCDs are
+  used. On the Pixel 7 family the ABL framebuffer is *not* in
+  `/reserved-memory`, so UEFI reserves it itself.
+  * If the framebuffer overlaps a `no-map` carveout (other than one that is
+    exactly the framebuffer) or the running image, no framebuffer is used
+    at all. It is then neither mapped nor cache-invalidated, and the log
+    says `FB ... NOT USED`.
+* **Peripheral window**: `PcdPeripheralWindowBase/Size`,
+  0x10000000-0x7FFFFFFF on hardware. Every MMIO block the port touches is
+  above 0x10000000. Keeping 0-0x0FFFFFFF unmapped makes NULL dereferences
+  fault and keeps boot ROM and secure SRAM out of the map. QEMU_SIM uses
+  0-0x3FFFFFFF.
 
 All of this is folded into one table of non-overlapping regions, using this
 precedence:
@@ -230,7 +273,12 @@ the compressed FV. PrePi then publishes the following:
 
 * The DTB, copied with `FdtOpenInto` into allocated pages with 64 KB of
   slack, as `gFdtHobGuid`. FdtClientDxe and the ACPI/DT selection use it.
-* `gArmMpCoreInfoGuid`, built from `/cpus`. ArmPsciMpServicesDxe uses it.
+  The copy is made **before the MMU is enabled**. From then on only the
+  copy is used, which matters because the original may sit in memory the
+  MMU map leaves out: a no-map carveout, a page shared with one, or memory
+  outside `/memory`.
+* `gArmMpCoreInfoGuid`, built from `/cpus` of the copy. Only CPUs with no
+  `status` or with `okay`/`ok` are counted. ArmPsciMpServicesDxe uses it.
 * `gPixel7aFrameBufferInfoHobGuid`, with the framebuffer geometry and the
   shared debug-console state.
 * The usual FV, stack, CPU and memory-type-information HOBs.
@@ -410,7 +458,7 @@ Override them in `Pixel7a.dsc` or with `--pcd` on the build command line.
 | `PcdDeconFlushTimeoutUs` | 50000 | Bounded wait for the shadow update. |
 | `PcdFrameBufferRefreshHz` | 0 | SimpleFbDxe periodic re-arm (fallback). |
 | `PcdFrameBufferGopVirtualWidth` | 720 | Scaled console GOP mode width; 0 = native only. |
-| `PcdPeripheralWindowBase` / `Size` | 0 / 0x80000000 (0x40000000 in QEMU_SIM) | Region mapped as device memory. |
+| `PcdPeripheralWindowBase` / `Size` | 0x10000000 / 0x70000000 (0 / 0x40000000 in QEMU_SIM) | Region mapped as device memory. |
 | `PcdUefiRegionMaxAddress` | 0x100000000 | Highest end address of the UEFI region. |
 | `PcdReusableAsBootServicesData` | TRUE | Report `reusable` carveouts as BS data instead of reserved. |
 | `PcdVolumeUpGpioDataReg` / `Bit` | 0x180E0044 / 5 | vol-up GPIO (0 = none). |
@@ -438,3 +486,15 @@ Override them in `Pixel7a.dsc` or with `--pcd` on the build command line.
   (SerialDxe gets a NULL `SerialPortLib`). There is nothing to type on
   anyway.
 * SMBIOS speed and cache figures are nominal or boot-CPU-only.
+* Mapped (non-no-map) `/reserved-memory` regions are reported as
+  `EfiReservedMemoryType`. The Linux EFI stub then treats them as `nomap`,
+  i.e. outside the linear map. This keeps firmware off them, but a Linux
+  driver that expects such a region in its linear map may be affected.
+  Reusable pools are reported as boot services data
+  (`PcdReusableAsBootServicesData`) to avoid that for CMA.
+* Anything printed before PrePi has validated the DTB and the framebuffer
+  (only fatal messages) goes to the PCD framebuffer address unchecked.
+* Drawing before the MMU is on uses uncached writes and is slow. Only
+  PrePi's own messages are affected.
+* `/chosen/rng-seed` from the boot loader is left in place in the DTB that
+  is handed to the OS.

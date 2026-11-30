@@ -16,16 +16,74 @@
 
 #include <AsmMacroLib.h>
 
+//
+// HCR_EL2 at entry: RW (EL1 is AArch64) | TGE (EL1 exceptions/interrupts go
+// to EL2), E2H = 0 (non-VHE: the EL2 translation regime ArmMmuLib programs),
+// no stage 2, no traps.
+//
+#define PREPI_HCR_EL2         0x88000000
+//
+// SCTLR_EL2 / SCTLR_EL1 bits.
+//
+#define SCTLR_EL2_RES1        0x30C50830    // bits 4,5,11,16,18,22,23,28,29
+#define SCTLR_ELx_I           (1 << 12)
+#define SCTLR_ELx_WXN         (1 << 19)
+#define SCTLR_ELx_EE_E0E      (3 << 24)
+#define CNTHCTL_EL1PCTEN_PCEN 0x3
+
 ASM_FUNC(_ModuleEntryPoint)
   mov   x28, x0             // preserve DTB pointer
   mov   x27, x1             // preserve base of image pointer
 
+  msr   daifset, #0xf       // no interrupts until DXE sets up the GIC
+
+  //
+  // Take over exception handling first, so that anything that goes wrong
+  // from here on is reported (ESR/ELR/FAR on the debug console) instead of
+  // jumping into whatever vector table the boot loader left behind. The
+  // table is PC-relative, so it works before self-relocation.
+  //
+  adr   x9, PrePiExceptionVectors
+  mrs   x10, CurrentEL
+  cmp   x10, #(2 << 2)
+  b.ne  .LEntryEl1
+
+  //
+  // Entered at EL2 (pKVM boot loaders): normalise the EL2 state like the
+  // Linux init_el2 code does, before any C or FP/SIMD code runs.
+  //
+  msr   vbar_el2, x9
+  MOV32 (x10, PREPI_HCR_EL2)
+  msr   hcr_el2, x10
+  isb
+  mrs   x10, sctlr_el2      // keep only the I-cache enable bit:
+  and   x10, x10, #SCTLR_ELx_I  // MMU, D-cache, WXN, EE, alignment checks off
+  MOV32 (x11, SCTLR_EL2_RES1)
+  orr   x10, x10, x11
+  msr   sctlr_el2, x10
+  msr   cntvoff_el2, xzr    // virtual counter == physical counter
+  mrs   x10, cnthctl_el2    // let EL1 (the OS, later) use the physical
+  orr   x10, x10, #CNTHCTL_EL1PCTEN_PCEN  // counter and timer
+  msr   cnthctl_el2, x10
+  isb
+  b     .LEntryElDone
+
+.LEntryEl1:
+  msr   vbar_el1, x9
+  mrs   x10, sctlr_el1      // little endian, no WXN
+  bic   x10, x10, #SCTLR_ELx_WXN
+  bic   x10, x10, #SCTLR_ELx_EE_E0E
+  msr   sctlr_el1, x10
+  isb
+
+.LEntryElDone:
   // The TPIDR_EL0 register is used to store the HobList pointer. Clear it so
   // that early callers of GetHobList() see "no HOB list yet".
   msr   tpidr_el0, xzr
 
-  // Enable Floating Point. This needs to be done before entering C code,
-  // which may use FP/SIMD registers.
+  // Enable Floating Point (after HCR_EL2.E2H is known to be 0, which
+  // determines the CPTR_EL2 layout). This needs to be done before entering
+  // C code, which may use FP/SIMD registers.
   bl    ArmEnableVFP
 
   //

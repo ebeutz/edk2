@@ -155,6 +155,20 @@ PrePiDumpLayout (
     DEBUG ((DEBUG_INFO, "FB     none\n"));
   }
 
+  if (gLayout.FbRejected != NULL) {
+    DEBUG ((
+      DEBUG_WARN,
+      "FB     0x%010lx-0x%010lx NOT USED: %a\n",
+      gLayout.FbRejectedRange.Base,
+      gLayout.FbRejectedRange.End,
+      gLayout.FbRejected
+      ));
+  }
+
+  if (gLayout.FbDtSkipped != 0) {
+    DEBUG ((DEBUG_WARN, "FB     %u unusable simple-framebuffer node(s) skipped\n", gLayout.FbDtSkipped));
+  }
+
   DEBUG ((DEBUG_INFO, "Memory regions:\n"));
   for (Index = 0; Index < gLayout.RegionCount; Index++) {
     Region = &gLayout.Region[Index];

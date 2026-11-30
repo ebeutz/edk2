@@ -25,6 +25,7 @@
   PrePi.h
 
 [Sources.AARCH64]
+  AArch64/ExceptionVectors.S
   AArch64/ModuleEntryPoint.S
 
 [Packages]

@@ -102,8 +102,14 @@
   #
   ## Physical window mapped as Device-nGnRE (peripheral MMIO). Parts that
   #  overlap DRAM, no-map carveouts or the framebuffer are carved out.
-  gPixel7aPkgTokenSpaceGuid.PcdPeripheralWindowBase|0x00000000|UINT64|0x00000030
-  gPixel7aPkgTokenSpaceGuid.PcdPeripheralWindowSize|0x80000000|UINT64|0x00000031
+  #  gs201: 0x10000000-0x7FFFFFFF. Everything the port touches is above
+  #  0x10000000 (UART 0x10A00000, watchdogs 0x10060000/0x10070000, GIC
+  #  0x10400000, USI/HSI2C 0x10C00000+, USB 0x11200000+, UFS 0x14420000+,
+  #  PMU 0x18060000, GPIO 0x180D0000/0x180E0000, ACPM 0x18210000/0x18500000,
+  #  DECON 0x1C240000), and leaving 0-0x0FFFFFFF unmapped makes NULL pointer
+  #  dereferences fault and keeps boot ROM / secure SRAM out of the map.
+  gPixel7aPkgTokenSpaceGuid.PcdPeripheralWindowBase|0x10000000|UINT64|0x00000030
+  gPixel7aPkgTokenSpaceGuid.PcdPeripheralWindowSize|0x70000000|UINT64|0x00000031
   ## The UEFI permanent region (PcdSystemMemoryUefiRegionSize) is placed in
   #  the highest free DRAM range ending at or below this address.
   gPixel7aPkgTokenSpaceGuid.PcdUefiRegionMaxAddress|0x100000000|UINT64|0x00000032

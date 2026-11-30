@@ -142,6 +142,15 @@
   DEFINE FD_HEADER_SIZE          = 0x00010000
   DEFINE FVMAIN_COMPACT_SIZE     = 0x003F0000
 
+  #
+  # The arm64 Image header in Pixel7a.fdf hard-codes image_size (= FD_SIZE)
+  # and the branch to the FV (= FD_HEADER_SIZE): update it together with
+  # these values, then this guard.
+  #
+!if $(FD_SIZE) != 0x00400000 || $(FD_HEADER_SIZE) != 0x00010000
+  !error FD_SIZE/FD_HEADER_SIZE changed: update the Image header (image_size, code1 branch) in Pixel7a.fdf
+!endif
+
 !if $(DEBUG_OUTPUT) != FRAMEBUFFER && $(DEBUG_OUTPUT) != UART && $(DEBUG_OUTPUT) != PL011 && $(DEBUG_OUTPUT) != NONE
   !error DEBUG_OUTPUT must be FRAMEBUFFER, UART, PL011 or NONE
 !endif

@@ -47,6 +47,66 @@ PrePiFatal (
 }
 
 /**
+  Report an unexpected exception taken through PrePiExceptionVectors and halt.
+
+  Called from AArch64/ExceptionVectors.S on a private stack.
+
+  @param[in]  Index  Vector index (0-15).
+  @param[in]  Esr    ESR_ELx.
+  @param[in]  Elr    ELR_ELx.
+  @param[in]  Far    FAR_ELx.
+  @param[in]  Spsr   SPSR_ELx.
+**/
+VOID
+EFIAPI
+PrePiExceptionHandler (
+  IN UINTN   Index,
+  IN UINT64  Esr,
+  IN UINT64  Elr,
+  IN UINT64  Far,
+  IN UINT64  Spsr
+  )
+{
+  STATIC BOOLEAN      mInHandler;
+  //
+  // Character arrays, not pointer tables: this may run before the image has
+  // been relocated.
+  //
+  STATIC CONST CHAR8  mSource[4][20] = { "current EL/SP0", "current EL/SPx", "lower EL/AArch64", "lower EL/AArch32" };
+  STATIC CONST CHAR8  mKind[4][12]   = { "synchronous", "IRQ", "FIQ", "SError" };
+  CHAR8               Buffer[256];
+  UINTN               Length;
+  UINT64              ImageBase;
+
+  if (mInHandler) {
+    CpuDeadLoop ();
+  }
+
+  mInHandler = TRUE;
+  ImageBase  = PcdGet64 (PcdFdBaseAddress);
+  Length     = AsciiSPrint (
+                 Buffer,
+                 sizeof (Buffer),
+                 "\n*** PrePi: unexpected %a exception from %a at EL%u ***\n"
+                 "ESR 0x%08lx (EC 0x%02x)  ELR 0x%lx  FAR 0x%lx  SPSR 0x%lx\n"
+                 "FD at 0x%lx, ELR - FD = 0x%lx. Halted.\n",
+                 mKind[Index & 3],
+                 mSource[(Index >> 2) & 3],
+                 (UINT32)(ArmReadCurrentEL () >> 2),
+                 Esr,
+                 (UINT32)((Esr >> 26) & 0x3F),
+                 Elr,
+                 Far,
+                 Spsr,
+                 ImageBase,
+                 Elr - ImageBase
+                 );
+  SerialPortInitialize ();
+  SerialPortWrite ((UINT8 *)Buffer, Length);
+  CpuDeadLoop ();
+}
+
+/**
   Initialize the architecture specific bits.
 **/
 STATIC
@@ -137,8 +197,14 @@ IsFdtCpuNodeEnabled (
     return FALSE;
   }
 
+  //
+  // Only an absent status or "okay"/"ok" means usable; "disabled", "fail",
+  // "fail-sss" and "reserved" do not.
+  //
   NodeStatus = FdtGetProp (Fdt, Node, "status", &PropSize);
-  if ((NodeStatus != NULL) && (AsciiStrCmp (NodeStatus, "disabled") == 0)) {
+  if ((NodeStatus != NULL) && (PropSize > 0) &&
+      (AsciiStrCmp (NodeStatus, "okay") != 0) && (AsciiStrCmp (NodeStatus, "ok") != 0))
+  {
     return FALSE;
   }
 
@@ -288,6 +354,13 @@ PublishFdt (
     FdtTotalSize (gLayout.Fdt),
     FdtPages
     ));
+
+  //
+  // From now on only the copy (inside the UEFI region, always mapped) is
+  // used: the original may sit in memory the MMU map leaves out (a no-map
+  // carveout, a page shared with one, or outside /memory).
+  //
+  gLayout.Fdt = NewFdt;
 }
 
 /**
@@ -360,6 +433,13 @@ PrePiMain (
   PrePiDumpLayout ();
 
   //
+  // Copy the DTB into the UEFI region while the MMU is still off: the
+  // original is not necessarily mapped once the MMU is on.
+  //
+  PublishFdt ();
+  BuildMpCoreInfoHob (gLayout.Fdt);
+
+  //
   // Resource descriptor HOBs and the MMU, both from the region table.
   //
   PrePiInitMemory ();
@@ -374,9 +454,6 @@ PrePiMain (
   BuildCpuHob (ArmGetPhysicalAddressBits (), PcdGet8 (PcdPrePiCpuIoSize));
 
   SetBootMode (BOOT_WITH_FULL_CONFIGURATION);
-
-  PublishFdt ();
-  BuildMpCoreInfoHob (gLayout.Fdt);
 
   BuildFvHob (PcdGet64 (PcdFvBaseAddress), PcdGet32 (PcdFvSize));
 
